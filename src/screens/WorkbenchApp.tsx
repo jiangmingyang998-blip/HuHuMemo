@@ -18,6 +18,7 @@ import { FinanceScreen } from "@/screens/FinanceScreen";
 import { LifeScreen } from "@/screens/LifeScreen";
 import { PetsScreen } from "@/screens/PetsScreen";
 import { SettingsScreen } from "@/screens/SettingsScreen";
+import { SearchResultsScreen } from "@/screens/SearchResultsScreen";
 import { WorkScreen } from "@/screens/WorkScreen";
 import { theme, moduleAccents, softShadow } from "@/theme";
 import { ModuleId } from "@/types/models";
@@ -66,6 +67,11 @@ export const WorkbenchApp = () => {
   };
 
   const renderScreen = () => {
+    const trimmedQuery = searchQuery.trim();
+    if (trimmedQuery) {
+      return <SearchResultsScreen query={trimmedQuery} />;
+    }
+
     switch (selectedModule) {
       case "life":
         return <LifeScreen />;

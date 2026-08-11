@@ -294,6 +294,7 @@ export interface AppSettings {
 }
 
 export type CollectionKey =
+  | "accounts"
   | "weightRecords"
   | "mealRecords"
   | "trainingRecords"

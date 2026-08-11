@@ -14,6 +14,7 @@ import { createBackupPayload, downloadBackup, selectBackupFile } from "@/service
 import { sqliteSchemaDraft } from "@/services/storage";
 import { pickWorkbenchData, useWorkbenchStore } from "@/store/useWorkbenchStore";
 import { theme } from "@/theme";
+import { todayISO } from "@/utils/date";
 
 const tabs = ["主题", "提醒", "隐私", "基础资料"];
 
@@ -167,6 +168,14 @@ const ProfilePanel = () => {
   const [weightUnit, setWeightUnit] = useState(state.weightGoal.unit);
   const [ratios, setRatios] = useState(state.settings.budgetRatios.join("/"));
   const [names, setNames] = useState(state.settings.budgetBucketNames.join("/"));
+  const [weather, setWeather] = useState(state.weather.weather);
+  const [temperature, setTemperature] = useState(String(state.weather.temperature));
+  const [feelsLike, setFeelsLike] = useState(String(state.weather.feelsLike));
+  const [uvIndex, setUvIndex] = useState(String(state.weather.uvIndex));
+  const [rainChance, setRainChance] = useState(String(state.weather.rainChance));
+  const [windLevel, setWindLevel] = useState(state.weather.windLevel);
+  const [outfitSuggestion, setOutfitSuggestion] = useState(state.weather.outfitSuggestion);
+  const [saveStatus, setSaveStatus] = useState("");
 
   const save = () => {
     const nextRatios = ratios.split("/").map((item) => Number(item.trim())) as [number, number, number, number];
@@ -185,6 +194,18 @@ const ProfilePanel = () => {
       targetWeight: Number(targetWeight),
       unit: weightUnit === "jin" ? "jin" : "kg"
     });
+    state.updateWeather({
+      city,
+      weather,
+      temperature: Number(temperature),
+      feelsLike: Number(feelsLike),
+      uvIndex: Number(uvIndex),
+      rainChance: Number(rainChance),
+      windLevel,
+      outfitSuggestion,
+      updatedAt: `${todayISO()} 手动更新`
+    });
+    setSaveStatus("已保存，首页和穿搭页会使用这份本地资料。");
   };
 
   return (
@@ -192,6 +213,12 @@ const ProfilePanel = () => {
       <SectionTitle title="基础资料" subtitle="城市、体重单位、默认时薪、预算规则和新闻偏好" />
       <View style={styles.formGrid}>
         <SettingsInput label="城市 / 天气位置" value={city} onChange={setCity} />
+        <SettingsInput label="天气" value={weather} onChange={setWeather} />
+        <SettingsInput label="温度" value={temperature} onChange={setTemperature} keyboardType="numeric" />
+        <SettingsInput label="体感温度" value={feelsLike} onChange={setFeelsLike} keyboardType="numeric" />
+        <SettingsInput label="紫外线指数" value={uvIndex} onChange={setUvIndex} keyboardType="numeric" />
+        <SettingsInput label="降雨概率" value={rainChance} onChange={setRainChance} keyboardType="numeric" />
+        <SettingsInput label="风力" value={windLevel} onChange={setWindLevel} />
         <SettingsInput label="起始体重" value={startWeight} onChange={setStartWeight} keyboardType="numeric" />
         <SettingsInput label="目标体重" value={targetWeight} onChange={setTargetWeight} keyboardType="numeric" />
         <SettingsInput label="体重单位 kg / jin" value={weightUnit} onChange={(value) => setWeightUnit(value === "jin" ? "jin" : "kg")} />
@@ -199,12 +226,14 @@ const ProfilePanel = () => {
         <SettingsInput label="每日资讯推送时间" value={newsTime} onChange={setNewsTime} />
         <SettingsInput label="预算比例" value={ratios} onChange={setRatios} />
         <SettingsInput label="预算账户名称" value={names} onChange={setNames} />
+        <SettingsInput label="今日穿搭建议" value={outfitSuggestion} onChange={setOutfitSuggestion} multiline />
       </View>
       <View style={styles.pillRow}>
         <Pill tone="pink">比例总和必须为 100</Pill>
         <Pill tone="mint">体重单位：{state.settings.weightUnit}</Pill>
       </View>
       <SoftButton label="保存基础资料" icon={<ShieldCheck size={16} color={theme.color.cocoa} />} onPress={save} />
+      {saveStatus ? <Text style={styles.statusText}>{saveStatus}</Text> : null}
     </Card>
   );
 };
@@ -213,16 +242,24 @@ const SettingsInput = ({
   label,
   value,
   onChange,
-  keyboardType = "default"
+  keyboardType = "default",
+  multiline = false
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   keyboardType?: "default" | "numeric";
+  multiline?: boolean;
 }) => (
   <View style={styles.inputWrap}>
     <Text style={styles.inputLabel}>{label}</Text>
-    <TextInput value={value} onChangeText={onChange} keyboardType={keyboardType} style={styles.input} />
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      keyboardType={keyboardType}
+      multiline={multiline}
+      style={[styles.input, multiline && styles.multilineInput]}
+    />
   </View>
 );
 
@@ -317,5 +354,9 @@ const styles = StyleSheet.create({
     minHeight: 42,
     paddingHorizontal: 12,
     paddingVertical: 8
+  },
+  multilineInput: {
+    minHeight: 88,
+    textAlignVertical: "top"
   }
 });

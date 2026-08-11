@@ -15,11 +15,11 @@ import {
 } from "@/components/ui";
 import { useWorkbenchStore } from "@/store/useWorkbenchStore";
 import { theme } from "@/theme";
-import { BudgetBucket, LedgerTransaction, SavingGoal, SavingGoalTransaction } from "@/types/models";
+import { Account, BudgetBucket, LedgerTransaction, SavingGoal, SavingGoalTransaction } from "@/types/models";
 import { monthKey, todayISO } from "@/utils/date";
 import { bucketUsage, money, percent, savingGoalProgress } from "@/utils/stats";
 
-const tabs = ["账本", "预算", "存钱", "AI记账"];
+const tabs = ["账本", "账户", "预算", "存钱", "AI记账"];
 
 export const FinanceScreen = () => {
   const state = useWorkbenchStore();
@@ -37,10 +37,62 @@ export const FinanceScreen = () => {
         <StatCard label="预算月份" value={monthKey()} hint="支持历史月份扩展" tone="yellow" />
       </View>
       {activeTab === "账本" ? <LedgerPanel /> : null}
+      {activeTab === "账户" ? <AccountsPanel /> : null}
       {activeTab === "预算" ? <BudgetPanel /> : null}
       {activeTab === "存钱" ? <SavingPanel /> : null}
       {activeTab === "AI记账" ? <AILedgerPanel /> : null}
     </ScreenScroll>
+  );
+};
+
+const AccountsPanel = () => {
+  const state = useWorkbenchStore();
+  const totalBalance = state.accounts.reduce((sum, item) => sum + item.balance, 0);
+
+  return (
+    <>
+      <View style={styles.accountGrid}>
+        {state.accounts.map((account) => (
+          <Card key={account.id} tone="mint" style={styles.accountCard}>
+            <SectionTitle title={account.name} subtitle={account.type === "digital" ? "电子钱包" : account.type === "card" ? "银行卡" : "现金"} />
+            <Text style={styles.accountBalance}>{money(account.balance)}</Text>
+          </Card>
+        ))}
+      </View>
+      <Card tone="yellow">
+        <SectionTitle title="账户总览" subtitle="账本新增记录时可以选择这些账户" />
+        <View style={styles.accountSummary}>
+          <Pill tone="mint">账户 {state.accounts.length} 个</Pill>
+          <Pill tone="yellow">总余额 {money(totalBalance)}</Pill>
+        </View>
+      </Card>
+      <RecordSection<Account>
+        title="账户"
+        description="维护现金、银行卡、微信/支付宝等本地账户"
+        collectionKey="accounts"
+        records={state.accounts}
+        fields={[
+          { name: "name", label: "账户名称" },
+          { name: "type", label: "类型", type: "select", options: ["cash", "card", "digital"] },
+          { name: "balance", label: "余额", type: "number" }
+        ]}
+        getInitialValues={() => ({ name: "", type: "digital", balance: "0" })}
+        toFormValues={(record) => ({
+          name: record.name,
+          type: record.type,
+          balance: String(record.balance)
+        })}
+        buildRecord={(values) => ({
+          name: String(values.name),
+          type: values.type,
+          balance: Number(values.balance)
+        })}
+        getTitle={(record) => record.name}
+        getSubtitle={(record) => record.type === "digital" ? "电子钱包" : record.type === "card" ? "银行卡" : "现金"}
+        getMeta={(record) => money(record.balance)}
+        emptyText="还没有账户"
+      />
+    </>
   );
 };
 
@@ -366,6 +418,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: theme.spacing.lg
+  },
+  accountGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing.lg
+  },
+  accountCard: {
+    flex: 1,
+    minWidth: 220
+  },
+  accountBalance: {
+    color: theme.color.cocoa,
+    fontSize: 26,
+    fontWeight: "900"
+  },
+  accountSummary: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8
   },
   input: {
     backgroundColor: theme.color.white,

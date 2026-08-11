@@ -302,12 +302,15 @@ const PrivateHealthPanel = () => {
 
 const AnniversaryPanel = () => {
   const state = useWorkbenchStore();
+  const nearestDays = state.anniversaries.length
+    ? Math.min(...state.anniversaries.map((item) => Math.max(0, daysUntil(item.date))))
+    : undefined;
 
   return (
     <>
       <View style={styles.statGrid}>
         <StatCard label="纪念日" value={`${state.anniversaries.length}`} hint="支持正数日/倒数日" tone="pink" />
-        <StatCard label="最近提醒" value={`${Math.min(...state.anniversaries.map((item) => Math.max(0, daysUntil(item.date))))} 天`} hint="已预留农历结构" tone="yellow" />
+        <StatCard label="最近提醒" value={nearestDays === undefined ? "待新增" : `${nearestDays} 天`} hint="已预留农历结构" tone="yellow" />
       </View>
       <RecordSection<Anniversary>
         title="纪念日"

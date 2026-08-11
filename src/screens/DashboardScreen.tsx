@@ -125,15 +125,19 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
         <Card style={styles.panel} tone="mint" onPress={() => goTo("settings", "提醒")} accessibilityLabel="查看提醒设置">
           <SectionTitle title="提醒中心" subtitle="统一提醒系统生成" />
           <View style={styles.reminderList}>
-            {reminders.slice(0, 5).map((item) => (
-              <View key={item.id} style={styles.reminderItem}>
-                <Pill tone={item.severity === "urgent" ? "pink" : "yellow"}>{item.type}</Pill>
-                <View style={styles.reminderTextBox}>
-                  <Text style={styles.reminderTitle}>{item.title}</Text>
-                  <Text style={styles.reminderDescription}>{item.description}</Text>
+            {reminders.length ? (
+              reminders.slice(0, 5).map((item) => (
+                <View key={item.id} style={styles.reminderItem}>
+                  <Pill tone={item.severity === "urgent" ? "pink" : "yellow"}>{item.type}</Pill>
+                  <View style={styles.reminderTextBox}>
+                    <Text style={styles.reminderTitle}>{item.title}</Text>
+                    <Text style={styles.reminderDescription}>{item.description}</Text>
+                  </View>
                 </View>
-              </View>
-            ))}
+              ))
+            ) : (
+              <Text style={styles.emptyText}>暂无待处理提醒。你可以在设置里打开或关闭提醒规则。</Text>
+            )}
           </View>
         </Card>
       </View>
@@ -180,14 +184,18 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
 
         <Card tone="plain" style={styles.panel} onPress={() => goTo("work", "每日资讯")} accessibilityLabel="查看每日资讯">
           <SectionTitle title="每日资讯入口" subtitle="来源白名单 + 摘要，不伪造新闻" />
-          <View style={styles.newsLine}>
-            <Newspaper size={20} color={theme.color.roseText} />
-            <View style={styles.newsTextBox}>
-              <Text style={styles.newsTitle}>{latestNews?.title}</Text>
-              <Text style={styles.newsSummary}>{latestNews?.summary}</Text>
-              <Text style={styles.newsSource}>{latestNews?.sourceName}</Text>
+          {latestNews ? (
+            <View style={styles.newsLine}>
+              <Newspaper size={20} color={theme.color.roseText} />
+              <View style={styles.newsTextBox}>
+                <Text style={styles.newsTitle}>{latestNews.title}</Text>
+                <Text style={styles.newsSummary}>{latestNews.summary}</Text>
+                <Text style={styles.newsSource}>{latestNews.sourceName}</Text>
+              </View>
             </View>
-          </View>
+          ) : (
+            <Text style={styles.emptyText}>暂无资讯简报。以后接入真实来源前，可以先在工作记录里手动新增。</Text>
+          )}
         </Card>
       </View>
     </ScreenScroll>
@@ -365,6 +373,11 @@ const styles = StyleSheet.create({
     fontSize: theme.text.body,
     lineHeight: 21,
     marginTop: 10
+  },
+  emptyText: {
+    color: theme.color.cocoaSoft,
+    fontSize: theme.text.body,
+    lineHeight: 22
   },
   petLine: {
     alignItems: "center",

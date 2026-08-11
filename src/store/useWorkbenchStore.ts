@@ -62,6 +62,7 @@ interface WorkbenchState extends WorkbenchData {
   deleteRecord: (collection: CollectionKey, id: string) => void;
   toggleTodo: (id: string) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
+  updateWeather: (patch: Partial<WorkbenchData["weather"]>) => void;
   runAIParse: (rawText: string) => void;
   updateAIParsedTransaction: (id: string, patch: Partial<AIParsedTransaction>) => void;
   confirmAITransaction: (id: string) => void;
@@ -106,6 +107,26 @@ const transactionContribution = (transaction: Partial<LedgerTransaction> | undef
     return { bucketId: undefined, amount: 0 };
   }
   return { bucketId: transaction.budgetBucketId, amount: Number(transaction.amount ?? 0) };
+};
+
+const savingContribution = (transaction: Partial<SavingGoalTransaction> | undefined) => {
+  if (!transaction?.goalId) {
+    return { goalId: undefined, amount: 0 };
+  }
+  const amount = Number(transaction.amount ?? 0);
+  return {
+    goalId: transaction.goalId,
+    amount: transaction.type === "withdraw" ? -amount : amount
+  };
+};
+
+const applySavingDelta = (goals: WorkbenchState["savingGoals"], goalId: string | undefined, delta: number) => {
+  if (!goalId || !Number.isFinite(delta) || delta === 0) return goals;
+  return goals.map((goal) =>
+    goal.id === goalId
+      ? { ...goal, savedAmount: Math.max(0, goal.savedAmount + delta), updatedAt: now() }
+      : goal
+  );
 };
 
 export const pickWorkbenchData = (state: Partial<WorkbenchData>) =>
@@ -203,12 +224,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(
 
           if (collection === "savingGoalTransactions") {
             const transaction = item as SavingGoalTransaction;
-            const delta = transaction.type === "deposit" ? transaction.amount : -transaction.amount;
-            next.savingGoals = state.savingGoals.map((goal) =>
-              goal.id === transaction.goalId
-                ? { ...goal, savedAmount: Math.max(0, goal.savedAmount + delta), updatedAt: now() }
-                : goal
-            );
+            const contribution = savingContribution(transaction);
+            next.savingGoals = applySavingDelta(state.savingGoals, contribution.goalId, contribution.amount);
           }
 
           return next;
@@ -237,6 +254,15 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             next.budgetBuckets = buckets;
           }
 
+          if (collection === "savingGoalTransactions") {
+            const oldContribution = savingContribution(previous as unknown as SavingGoalTransaction);
+            const nextTransaction = updatedList.find((item) => item.id === id) as unknown as SavingGoalTransaction;
+            const newContribution = savingContribution(nextTransaction);
+            let goals = applySavingDelta(state.savingGoals, oldContribution.goalId, -oldContribution.amount);
+            goals = applySavingDelta(goals, newContribution.goalId, newContribution.amount);
+            next.savingGoals = goals;
+          }
+
           return next;
         }),
       deleteRecord: (collection, id) =>
@@ -250,6 +276,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           if (collection === "transactions") {
             const contribution = transactionContribution(previous as unknown as LedgerTransaction);
             next.budgetBuckets = applyBudgetDelta(state, contribution.bucketId, -contribution.amount);
+          }
+
+          if (collection === "savingGoalTransactions") {
+            const contribution = savingContribution(previous as unknown as SavingGoalTransaction);
+            next.savingGoals = applySavingDelta(state.savingGoals, contribution.goalId, -contribution.amount);
           }
 
           return next;
@@ -272,6 +303,14 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           settings: {
             ...state.settings,
             ...patch
+          }
+        })),
+      updateWeather: (patch) =>
+        set((state) => ({
+          weather: {
+            ...state.weather,
+            ...patch,
+            updatedAt: patch.updatedAt ?? now()
           }
         })),
       runAIParse: (rawText) =>

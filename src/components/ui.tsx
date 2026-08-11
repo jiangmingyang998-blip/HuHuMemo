@@ -77,7 +77,7 @@ export const SectionTitle = ({
   right?: ReactNode;
 }) => (
   <View style={styles.sectionHeader}>
-    <View>
+    <View style={styles.sectionTitleWrap}>
       <Text style={styles.sectionTitle}>{title}</Text>
       {subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}
     </View>
@@ -301,7 +301,7 @@ export const RecordSection = <T extends { id: string }>({
     resetForm();
   };
 
-  const sortedRecords = useMemo(() => records.slice(0, 8), [records]);
+  const sortedRecords = useMemo(() => records, [records]);
 
   return (
     <Card style={styles.recordSection}>
@@ -489,9 +489,14 @@ const styles = StyleSheet.create({
   sectionHeader: {
     alignItems: "center",
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     gap: theme.spacing.md,
     marginBottom: theme.spacing.md
+  },
+  sectionTitleWrap: {
+    flex: 1,
+    minWidth: 160
   },
   sectionTitle: {
     color: theme.color.cocoa,
@@ -564,8 +569,10 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     color: theme.color.cocoa,
+    flexShrink: 1,
     fontSize: theme.text.body,
-    fontWeight: "800"
+    fontWeight: "800",
+    textAlign: "center"
   },
   buttonTextGhost: {
     color: theme.color.cocoaSoft
@@ -849,6 +856,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.md,
     borderWidth: 1,
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: theme.spacing.sm,
     padding: theme.spacing.md
   },
