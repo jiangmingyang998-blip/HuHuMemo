@@ -36,6 +36,107 @@ if (result.error) {
   console.error(result.error);
 }
 
+function walkFiles(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return walkFiles(fullPath);
+    }
+    return [fullPath];
+  });
+}
+
+function mimeFor(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  return {
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".ico": "image/x-icon",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml; charset=utf-8",
+    ".webmanifest": "application/manifest+json; charset=utf-8"
+  }[ext] || "application/octet-stream";
+}
+
+function createEmbeddedWorker(distDir) {
+  const assets = {};
+  for (const filePath of walkFiles(distDir)) {
+    const relativePath = path.relative(distDir, filePath).replace(/\\/g, "/");
+    if (relativePath.startsWith("server/")) {
+      continue;
+    }
+    const publicPath = `/${relativePath}`;
+    assets[publicPath] = {
+      b: fs.readFileSync(filePath).toString("base64"),
+      c: publicPath === "/index.html" || publicPath === "/sw.js"
+        ? "no-cache"
+        : "public, max-age=31536000, immutable",
+      m: mimeFor(filePath)
+    };
+  }
+
+  return `const ASSETS = ${JSON.stringify(assets)};
+const BODY_CACHE = new Map();
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const path = normalizePath(url.pathname);
+    let asset = ASSETS[path];
+
+    const accept = request.headers.get("accept") || "";
+    if (!asset && accept.includes("text/html")) {
+      asset = ASSETS["/index.html"];
+    }
+
+    if (!asset) {
+      return new Response("Not found", { status: 404 });
+    }
+
+    return createAssetResponse(path, asset);
+  }
+};
+
+function normalizePath(pathname) {
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    decoded = pathname;
+  }
+
+  if (decoded.startsWith("/dist/")) {
+    decoded = decoded.slice(5);
+  }
+  if (decoded === "/" || decoded.endsWith("/")) {
+    return "/index.html";
+  }
+  return decoded;
+}
+
+function createAssetResponse(path, asset) {
+  let body = BODY_CACHE.get(path);
+  if (!body) {
+    body = Uint8Array.from(atob(asset.b), (char) => char.charCodeAt(0));
+    BODY_CACHE.set(path, body);
+  }
+
+  const headers = new Headers({
+    "cache-control": asset.c,
+    "content-type": asset.m
+  });
+
+  if (path === "/sw.js") {
+    headers.set("service-worker-allowed", "/");
+  }
+
+  return new Response(body, { headers });
+}
+`;
+}
+
 if (result.status === 0) {
   const htmlPath = path.join(cwd, "dist", "index.html");
   let html = fs.readFileSync(htmlPath, "utf8");
@@ -91,41 +192,7 @@ if (result.status === 0) {
   fs.mkdirSync(serverDir, { recursive: true });
   fs.writeFileSync(
     path.join(serverDir, "index.js"),
-    `export default {
-  async fetch(request, env) {
-    if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
-      return new Response("Static asset binding is unavailable.", { status: 500 });
-    }
-
-    const url = new URL(request.url);
-    const assetResponse = await fetchAsset(env, request, [
-      url.pathname,
-      "/dist" + url.pathname
-    ]);
-    if (assetResponse.status !== 404) {
-      return assetResponse;
-    }
-
-    const accept = request.headers.get("accept") || "";
-    if (accept.includes("text/html")) {
-      return fetchAsset(env, request, ["/index.html", "/dist/index.html"]);
-    }
-
-    return assetResponse;
-  }
-};
-
-async function fetchAsset(env, request, paths) {
-  for (const path of paths) {
-    const response = await env.ASSETS.fetch(new Request(new URL(path, request.url), request));
-    if (response.status !== 404) {
-      return response;
-    }
-  }
-
-  return new Response("Not found", { status: 404 });
-}
-`
+    createEmbeddedWorker(path.join(cwd, "dist"))
   );
 }
 
