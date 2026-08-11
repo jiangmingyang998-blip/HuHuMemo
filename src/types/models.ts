@@ -287,6 +287,7 @@ export interface AppSettings {
   defaultNewsPushTime: string;
   privateModeEnabled: boolean;
   biometricReserved: boolean;
+  demoDataEnabled?: boolean;
   budgetRatios: [number, number, number, number];
   budgetBucketNames: [string, string, string, string];
 }

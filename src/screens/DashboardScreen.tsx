@@ -1,10 +1,10 @@
 import React from "react";
 import { StyleSheet, Text, TextStyle, View } from "react-native";
 import { CalendarDays, Dumbbell, Newspaper, PawPrint, Shirt, Sparkles, Utensils } from "lucide-react-native";
-import { Card, MiniBarChart, Pill, ProgressBar, ScreenScroll, SectionTitle, StatCard } from "@/components/ui";
+import { Card, MiniBarChart, Pill, ProgressBar, ScreenScroll, SectionTitle, SoftButton, StatCard } from "@/components/ui";
 import { useWorkbenchStore } from "@/store/useWorkbenchStore";
 import { theme } from "@/theme";
-import { ReminderInstance } from "@/types/models";
+import { ModuleId, ReminderInstance } from "@/types/models";
 import { friendlyDate, todayISO } from "@/utils/date";
 import {
   bucketUsage,
@@ -33,9 +33,22 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   const todayShift = state.shifts.find((shift) => shift.date === today);
   const trainingToday = state.trainingRecords.find((item) => item.trainingDate === today);
   const latestNews = state.newsBriefs[0];
+  const goTo = (moduleId: ModuleId, tab?: string) => {
+    if (tab) {
+      state.setActiveTab(moduleId, tab);
+    }
+    state.setSelectedModule(moduleId);
+  };
 
   return (
     <ScreenScroll>
+      {state.settings.demoDataEnabled !== false ? (
+        <DemoDataBanner
+          onStart={() => state.clearDemoData()}
+          onBackup={() => goTo("settings", "隐私")}
+        />
+      ) : null}
+
       <View style={styles.heroGrid}>
         <Card style={styles.heroCard} tone="yellow">
           <View style={styles.heroTop}>
@@ -58,7 +71,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
           </View>
         </Card>
 
-        <Card tone="pink" style={styles.weatherCard}>
+        <Card tone="pink" style={styles.weatherCard} onPress={() => goTo("life", "穿搭")} accessibilityLabel="查看今日穿搭记录">
           <SectionTitle title="今日穿搭" subtitle="天气接口已抽象，当前使用 mock 数据" />
           <Text style={styles.weatherText}>{state.weather.outfitSuggestion}</Text>
           <View style={styles.weatherMeta}>
@@ -70,14 +83,14 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
       </View>
 
       <View style={styles.statGrid}>
-        <StatCard label="今日待办" value={`${todos.today.length}`} hint={`${todos.overdue.length} 条逾期`} tone="pink" />
-        <StatCard label="今日摄入" value={`${calories} kcal`} hint="目标 1500 kcal" tone="yellow" />
-        <StatCard label="体重进度" value={`${weight.percent}%`} hint={`距离目标 ${weight.remaining.toFixed(1)} ${state.weightGoal.unit}`} tone="mint" />
-        <StatCard label="本月预计工时收入" value={money(shiftSummary.income)} hint={`${shiftSummary.hours.toFixed(1)} 小时`} tone="sky" />
+        <StatCard label="今日待办" value={`${todos.today.length}`} hint={`${todos.overdue.length} 条逾期`} tone="pink" onPress={() => goTo("work", "待办")} />
+        <StatCard label="今日摄入" value={`${calories} kcal`} hint="目标 1500 kcal" tone="yellow" onPress={() => goTo("life", "饮食")} />
+        <StatCard label="体重进度" value={`${weight.percent}%`} hint={`距离目标 ${weight.remaining.toFixed(1)} ${state.weightGoal.unit}`} tone="mint" onPress={() => goTo("life", "减肥")} />
+        <StatCard label="本月预计工时收入" value={money(shiftSummary.income)} hint={`${shiftSummary.hours.toFixed(1)} 小时`} tone="sky" onPress={() => goTo("work", "工时收入")} />
       </View>
 
       <View style={styles.twoCol}>
-        <Card style={styles.panel}>
+        <Card style={styles.panel} onPress={() => goTo("life", "减肥")} accessibilityLabel="查看生活记录摘要">
           <SectionTitle title="生活记录摘要" subtitle="体重、饮食、健身与私密提醒" />
           <View style={styles.rowItem}>
             <Dumbbell size={18} color={theme.color.roseText} />
@@ -93,7 +106,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
           />
         </Card>
 
-        <Card style={styles.panel} tone="mint">
+        <Card style={styles.panel} tone="mint" onPress={() => goTo("settings", "提醒")} accessibilityLabel="查看提醒设置">
           <SectionTitle title="提醒中心" subtitle="统一提醒系统生成" />
           <View style={styles.reminderList}>
             {reminders.slice(0, 5).map((item) => (
@@ -110,7 +123,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
       </View>
 
       <View style={styles.threeCol}>
-        <Card tone="yellow" style={styles.smallPanel}>
+        <Card tone="yellow" style={styles.smallPanel} onPress={() => goTo("finance", "预算")} accessibilityLabel="查看预算执行">
           <SectionTitle title="预算执行" subtitle={state.budgetBuckets[0]?.name} />
           {budget ? (
             <>
@@ -120,7 +133,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
           ) : null}
         </Card>
 
-        <Card tone="pink" style={styles.smallPanel}>
+        <Card tone="pink" style={styles.smallPanel} onPress={() => goTo("finance", "存钱")} accessibilityLabel="查看存钱目标">
           <SectionTitle title="存钱目标" subtitle={currentGoal?.title ?? "暂无目标"} />
           {currentGoal && goalProgress ? (
             <>
@@ -130,7 +143,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
           ) : null}
         </Card>
 
-        <Card tone="sky" style={styles.smallPanel}>
+        <Card tone="sky" style={styles.smallPanel} onPress={() => goTo("work", "排班")} accessibilityLabel="查看今日班次">
           <SectionTitle title="今日班次" subtitle={todayShift?.shiftType ?? "未排班"} />
           <Text style={styles.panelText}>
             {todayShift ? `${todayShift.startTime} - ${todayShift.endTime} · ${todayShift.note ?? ""}` : "可以在工作记录里新增班次。"}
@@ -139,7 +152,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
       </View>
 
       <View style={styles.twoCol}>
-        <Card tone="mint" style={styles.panel}>
+        <Card tone="mint" style={styles.panel} onPress={() => goTo("pets", "宠物档案")} accessibilityLabel="查看宠物记录">
           <SectionTitle title="宠物待办" subtitle="洗澡、驱虫、体重与开销" />
           {state.pets.map((pet) => (
             <View key={pet.id} style={styles.petLine}>
@@ -149,7 +162,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
           ))}
         </Card>
 
-        <Card tone="plain" style={styles.panel}>
+        <Card tone="plain" style={styles.panel} onPress={() => goTo("work", "每日资讯")} accessibilityLabel="查看每日资讯">
           <SectionTitle title="每日资讯入口" subtitle="来源白名单 + 摘要，不伪造新闻" />
           <View style={styles.newsLine}>
             <Newspaper size={20} color={theme.color.roseText} />
@@ -165,11 +178,40 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   );
 };
 
+const DemoDataBanner = ({ onStart, onBackup }: { onStart: () => void; onBackup: () => void }) => (
+  <Card tone="mint" style={styles.demoBanner}>
+    <SectionTitle
+      title="当前展示的是演示数据"
+      subtitle="你可以一键清空，然后从生活、宠物、经济、工作模块自己新增真实记录。更新版本不会覆盖你手机本地的数据。"
+    />
+    <Text style={styles.demoText}>
+      清空后会保留基础设置、提醒规则和本地数据库结构；以后想看示例，可以在设置里恢复演示数据。
+    </Text>
+    <View style={styles.demoActions}>
+      <SoftButton label="清空演示数据，开始填写" onPress={onStart} variant="danger" />
+      <SoftButton label="先去备份/恢复" onPress={onBackup} variant="secondary" />
+    </View>
+  </Card>
+);
+
 const styles = StyleSheet.create({
   heroGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: theme.spacing.lg
+  },
+  demoBanner: {
+    gap: theme.spacing.sm
+  },
+  demoText: {
+    color: theme.color.cocoa,
+    fontSize: theme.text.body,
+    lineHeight: 22
+  },
+  demoActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing.sm
   },
   heroCard: {
     flex: 1.4,

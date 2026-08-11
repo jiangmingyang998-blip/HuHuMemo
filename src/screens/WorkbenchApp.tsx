@@ -149,10 +149,19 @@ export const WorkbenchApp = () => {
                 style={styles.searchInput}
               />
             </View>
-            <View style={styles.reminderBadge}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="查看提醒设置"
+              hitSlop={4}
+              onPress={() => {
+                state.setActiveTab("settings", "提醒");
+                setSelectedModule("settings");
+              }}
+              style={({ pressed }) => [styles.reminderBadge, pressed && styles.pressed]}
+            >
               <Bell size={17} color={theme.color.roseText} />
               <Text style={styles.reminderText}>{reminders.length}</Text>
-            </View>
+            </Pressable>
           </View>
         </View>
 
@@ -363,9 +372,9 @@ const styles = StyleSheet.create({
     borderColor: theme.color.line,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    height: 42,
+    height: 44,
     justifyContent: "center",
-    width: 42
+    width: 44
   },
   pageTitle: {
     color: theme.color.cocoa,
@@ -489,7 +498,7 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 3,
     justifyContent: "center",
-    minHeight: 54,
+    minHeight: 58,
     paddingHorizontal: 2
   },
   mobileNavItemActive: {
@@ -500,6 +509,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
     maxWidth: 54
+  },
+  pressed: {
+    opacity: 0.78,
+    transform: [{ scale: 0.99 }]
   },
   mobileNavTextActive: {
     color: theme.color.roseText

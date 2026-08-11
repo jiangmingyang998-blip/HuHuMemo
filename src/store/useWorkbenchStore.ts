@@ -55,6 +55,7 @@ interface WorkbenchState extends WorkbenchData {
   setSearchQuery: (query: string) => void;
   setActiveTab: (moduleId: ModuleId, tab: string) => void;
   togglePrivacy: () => void;
+  updateWeightGoal: (patch: Partial<WorkbenchData["weightGoal"]>) => void;
   addRecord: (collection: CollectionKey, record: Record<string, unknown>) => void;
   updateRecord: (collection: CollectionKey, id: string, patch: Record<string, unknown>) => void;
   deleteRecord: (collection: CollectionKey, id: string) => void;
@@ -172,6 +173,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(
       setActiveTab: (moduleId, tab) =>
         set((state) => ({ activeTabs: { ...state.activeTabs, [moduleId]: tab } })),
       togglePrivacy: () => set((state) => ({ privacyUnlocked: !state.privacyUnlocked })),
+      updateWeightGoal: (patch) =>
+        set((state) => ({
+          weightGoal: {
+            ...state.weightGoal,
+            ...patch
+          }
+        })),
       addRecord: (collection, record) =>
         set((state) => {
           const item = normalizeRecord(collection, record);
@@ -359,12 +367,22 @@ export const useWorkbenchStore = create<WorkbenchState>()(
       clearDemoData: () =>
         set((state) => ({
           ...state,
-          ...cleanLocalData(state)
+          ...cleanLocalData({
+            ...state,
+            settings: {
+              ...state.settings,
+              demoDataEnabled: false
+            }
+          })
         })),
       restoreDemoData: () =>
         set((state) => ({
           ...state,
-          ...initialWorkbenchData
+          ...initialWorkbenchData,
+          settings: {
+            ...initialWorkbenchData.settings,
+            demoDataEnabled: true
+          }
         }))
     }),
     {

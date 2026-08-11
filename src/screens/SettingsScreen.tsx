@@ -134,8 +134,22 @@ const PrivacyPanel = () => {
         <View style={styles.actionRow}>
           <SoftButton label="导出数据备份" onPress={exportBackup} />
           <SoftButton label="导入数据恢复" onPress={importBackup} variant="secondary" />
-          <SoftButton label="清除演示数据" onPress={state.clearDemoData} variant="danger" />
-          <SoftButton label="恢复演示数据" onPress={state.restoreDemoData} variant="ghost" />
+          <SoftButton
+            label="清除演示数据"
+            onPress={() => {
+              state.clearDemoData();
+              setBackupStatus("已清空演示记录。现在可以从各模块新增自己的真实数据。");
+            }}
+            variant="danger"
+          />
+          <SoftButton
+            label="恢复演示数据"
+            onPress={() => {
+              state.restoreDemoData();
+              setBackupStatus("已恢复演示数据。");
+            }}
+            variant="ghost"
+          />
         </View>
         {backupStatus ? <Text style={styles.statusText}>{backupStatus}</Text> : null}
       </Card>
@@ -148,6 +162,9 @@ const ProfilePanel = () => {
   const [city, setCity] = useState(state.settings.city);
   const [hourlyRate, setHourlyRate] = useState(String(state.settings.defaultHourlyRate));
   const [newsTime, setNewsTime] = useState(state.settings.defaultNewsPushTime);
+  const [startWeight, setStartWeight] = useState(String(state.weightGoal.startWeight));
+  const [targetWeight, setTargetWeight] = useState(String(state.weightGoal.targetWeight));
+  const [weightUnit, setWeightUnit] = useState(state.weightGoal.unit);
   const [ratios, setRatios] = useState(state.settings.budgetRatios.join("/"));
   const [names, setNames] = useState(state.settings.budgetBucketNames.join("/"));
 
@@ -159,8 +176,14 @@ const ProfilePanel = () => {
       city,
       defaultHourlyRate: Number(hourlyRate),
       defaultNewsPushTime: newsTime,
+      weightUnit: weightUnit === "jin" ? "jin" : "kg",
       budgetRatios: sum === 100 && nextRatios.length === 4 ? nextRatios : state.settings.budgetRatios,
       budgetBucketNames: nextNames.length === 4 ? nextNames : state.settings.budgetBucketNames
+    });
+    state.updateWeightGoal({
+      startWeight: Number(startWeight),
+      targetWeight: Number(targetWeight),
+      unit: weightUnit === "jin" ? "jin" : "kg"
     });
   };
 
@@ -169,6 +192,9 @@ const ProfilePanel = () => {
       <SectionTitle title="基础资料" subtitle="城市、体重单位、默认时薪、预算规则和新闻偏好" />
       <View style={styles.formGrid}>
         <SettingsInput label="城市 / 天气位置" value={city} onChange={setCity} />
+        <SettingsInput label="起始体重" value={startWeight} onChange={setStartWeight} keyboardType="numeric" />
+        <SettingsInput label="目标体重" value={targetWeight} onChange={setTargetWeight} keyboardType="numeric" />
+        <SettingsInput label="体重单位 kg / jin" value={weightUnit} onChange={(value) => setWeightUnit(value === "jin" ? "jin" : "kg")} />
         <SettingsInput label="默认时薪" value={hourlyRate} onChange={setHourlyRate} keyboardType="numeric" />
         <SettingsInput label="每日资讯推送时间" value={newsTime} onChange={setNewsTime} />
         <SettingsInput label="预算比例" value={ratios} onChange={setRatios} />

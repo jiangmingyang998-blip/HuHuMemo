@@ -328,6 +328,7 @@ export const initialWorkbenchData: WorkbenchData = {
     defaultNewsPushTime: "08:00",
     privateModeEnabled: true,
     biometricReserved: true,
+    demoDataEnabled: true,
     budgetRatios: [40, 30, 20, 10],
     budgetBucketNames: ["日常生活", "成长与陪伴", "长期储蓄", "快乐备用"]
   },

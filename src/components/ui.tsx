@@ -21,19 +21,51 @@ export const ScreenScroll = ({ children }: { children: ReactNode }) => (
 export const Card = ({
   children,
   style,
-  tone = "plain"
+  tone = "plain",
+  onPress,
+  accessibilityLabel
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   tone?: "plain" | "pink" | "yellow" | "mint" | "sky" | "private";
-}) => (
-  <View style={[styles.card, styles[`card_${tone}`], style]}>
-    <View style={styles.cardStar}>
-      <Star size={13} color={theme.color.blushDeep} fill={theme.color.blush} />
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) => {
+  const content = (
+    <>
+      <View pointerEvents="none" style={styles.cardStar}>
+        <Star size={13} color={theme.color.blushDeep} fill={theme.color.blush} />
+      </View>
+      {children}
+    </>
+  );
+
+  if (onPress) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        hitSlop={4}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.card,
+          styles[`card_${tone}`],
+          styles.clickableCard,
+          pressed && styles.pressed,
+          style
+        ]}
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  return (
+    <View style={[styles.card, styles[`card_${tone}`], style]}>
+      {content}
     </View>
-    {children}
-  </View>
-);
+  );
+};
 
 export const SectionTitle = ({
   title,
@@ -75,6 +107,8 @@ export const SoftButton = ({
 }) => (
   <Pressable
     accessibilityRole="button"
+    accessibilityState={{ disabled }}
+    hitSlop={4}
     onPress={onPress}
     disabled={disabled}
     style={({ pressed }) => [
@@ -99,14 +133,16 @@ export const StatCard = ({
   label,
   value,
   hint,
-  tone = "yellow"
+  tone = "yellow",
+  onPress
 }: {
   label: string;
   value: string;
   hint?: string;
   tone?: "yellow" | "pink" | "mint" | "sky";
+  onPress?: () => void;
 }) => (
-  <Card style={styles.statCard} tone={tone}>
+  <Card style={styles.statCard} tone={tone} onPress={onPress} accessibilityLabel={onPress ? `${label}，点按查看详情` : undefined}>
     <Text style={styles.statLabel}>{label}</Text>
     <Text style={styles.statValue}>{value}</Text>
     {hint ? <Text style={styles.statHint}>{hint}</Text> : null}
@@ -133,7 +169,10 @@ export const SegmentedControl = ({
       const active = option === value;
       return (
         <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active }}
           key={option}
+          hitSlop={3}
           onPress={() => onChange(option)}
           style={[styles.segmentItem, active && styles.segmentItemActive]}
         >
@@ -318,6 +357,8 @@ export const RecordSection = <T extends { id: string }>({
               <View style={styles.recordActions}>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={`编辑${getTitle(record)}`}
+                  hitSlop={6}
                   onPress={() => {
                     setEditing(record);
                     setValues(toFormValues(record));
@@ -329,6 +370,8 @@ export const RecordSection = <T extends { id: string }>({
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={`删除${getTitle(record)}`}
+                  hitSlop={6}
                   onPress={() => deleteRecord(collectionKey, record.id)}
                   style={styles.iconButton}
                 >
@@ -356,7 +399,7 @@ const FormField = ({
 }) => {
   if (field.type === "boolean") {
     return (
-      <Pressable style={styles.booleanField} onPress={() => onChange(!value)}>
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: Boolean(value) }} hitSlop={4} style={styles.booleanField} onPress={() => onChange(!value)}>
         <View style={[styles.checkBox, value ? styles.checkBoxOn : undefined]}>
           {value ? <Check size={13} color={theme.color.cocoa} /> : null}
         </View>
@@ -373,6 +416,9 @@ const FormField = ({
           {field.options.map((option) => (
             <Pressable
               key={option}
+              accessibilityRole="button"
+              accessibilityState={{ selected: value === option }}
+              hitSlop={3}
               onPress={() => onChange(option)}
               style={[styles.optionButton, value === option && styles.optionButtonActive]}
             >
@@ -437,6 +483,9 @@ const styles = StyleSheet.create({
     top: 10,
     opacity: 0.55
   },
+  clickableCard: {
+    cursor: "pointer" as never
+  },
   sectionHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -495,7 +544,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 6,
     justifyContent: "center",
-    minHeight: 38,
+    minHeight: 44,
     paddingHorizontal: 13,
     paddingVertical: 8
   },
@@ -608,7 +657,7 @@ const styles = StyleSheet.create({
   },
   segmentItem: {
     borderRadius: theme.radius.md,
-    minHeight: 34,
+    minHeight: 42,
     paddingHorizontal: 12,
     paddingVertical: 8
   },
@@ -748,6 +797,7 @@ const styles = StyleSheet.create({
     borderColor: theme.color.line,
     borderRadius: theme.radius.md,
     borderWidth: 1,
+    minHeight: 40,
     paddingHorizontal: 10,
     paddingVertical: 8
   },
@@ -769,7 +819,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: 180,
     gap: 8,
-    minHeight: 40
+    minHeight: 44
   },
   checkBox: {
     alignItems: "center",
@@ -831,8 +881,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: theme.color.cream,
     borderRadius: theme.radius.sm,
-    height: 32,
+    height: 44,
     justifyContent: "center",
-    width: 32
+    width: 44
   }
 });
