@@ -56,6 +56,7 @@ interface WorkbenchState extends WorkbenchData {
   setActiveTab: (moduleId: ModuleId, tab: string) => void;
   togglePrivacy: () => void;
   updateWeightGoal: (patch: Partial<WorkbenchData["weightGoal"]>) => void;
+  markDemoDataNoticeSeen: () => void;
   addRecord: (collection: CollectionKey, record: Record<string, unknown>) => void;
   updateRecord: (collection: CollectionKey, id: string, patch: Record<string, unknown>) => void;
   deleteRecord: (collection: CollectionKey, id: string) => void;
@@ -178,6 +179,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           weightGoal: {
             ...state.weightGoal,
             ...patch
+          }
+        })),
+      markDemoDataNoticeSeen: () =>
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            demoDataNoticeSeen: true
           }
         })),
       addRecord: (collection, record) =>
@@ -371,7 +379,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             ...state,
             settings: {
               ...state.settings,
-              demoDataEnabled: false
+              demoDataEnabled: false,
+              demoDataNoticeSeen: true
             }
           })
         })),
@@ -381,7 +390,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           ...initialWorkbenchData,
           settings: {
             ...initialWorkbenchData.settings,
-            demoDataEnabled: true
+            demoDataEnabled: true,
+            demoDataNoticeSeen: true
           }
         }))
     }),

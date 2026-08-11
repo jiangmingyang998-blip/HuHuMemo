@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, TextStyle, View } from "react-native";
 import { CalendarDays, Dumbbell, Newspaper, PawPrint, Shirt, Sparkles, Utensils } from "lucide-react-native";
 import { Card, MiniBarChart, Pill, ProgressBar, ScreenScroll, SectionTitle, SoftButton, StatCard } from "@/components/ui";
@@ -33,6 +33,9 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   const todayShift = state.shifts.find((shift) => shift.date === today);
   const trainingToday = state.trainingRecords.find((item) => item.trainingDate === today);
   const latestNews = state.newsBriefs[0];
+  const [showDemoBanner, setShowDemoBanner] = useState(
+    state.settings.demoDataEnabled !== false && !state.settings.demoDataNoticeSeen
+  );
   const goTo = (moduleId: ModuleId, tab?: string) => {
     if (tab) {
       state.setActiveTab(moduleId, tab);
@@ -40,12 +43,25 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
     state.setSelectedModule(moduleId);
   };
 
+  useEffect(() => {
+    if (showDemoBanner) {
+      state.markDemoDataNoticeSeen();
+    }
+  }, []);
+
   return (
     <ScreenScroll>
-      {state.settings.demoDataEnabled !== false ? (
+      {showDemoBanner ? (
         <DemoDataBanner
-          onStart={() => state.clearDemoData()}
-          onBackup={() => goTo("settings", "隐私")}
+          onStart={() => {
+            state.clearDemoData();
+            setShowDemoBanner(false);
+          }}
+          onBackup={() => {
+            setShowDemoBanner(false);
+            goTo("settings", "隐私");
+          }}
+          onDismiss={() => setShowDemoBanner(false)}
         />
       ) : null}
 
@@ -178,7 +194,15 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   );
 };
 
-const DemoDataBanner = ({ onStart, onBackup }: { onStart: () => void; onBackup: () => void }) => (
+const DemoDataBanner = ({
+  onStart,
+  onBackup,
+  onDismiss
+}: {
+  onStart: () => void;
+  onBackup: () => void;
+  onDismiss: () => void;
+}) => (
   <Card tone="mint" style={styles.demoBanner}>
     <SectionTitle
       title="当前展示的是演示数据"
@@ -190,6 +214,7 @@ const DemoDataBanner = ({ onStart, onBackup }: { onStart: () => void; onBackup: 
     <View style={styles.demoActions}>
       <SoftButton label="清空演示数据，开始填写" onPress={onStart} variant="danger" />
       <SoftButton label="先去备份/恢复" onPress={onBackup} variant="secondary" />
+      <SoftButton label="知道了，不再提示" onPress={onDismiss} variant="ghost" />
     </View>
   </Card>
 );

@@ -5,8 +5,31 @@ export const registerPWA = () => {
   const isSecure = window.location.protocol === "https:" || isLocalhost;
   if (!isSecure) return;
 
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
+  const activateWaitingWorker = (registration: ServiceWorkerRegistration) => {
+    registration.waiting?.postMessage({ type: "SKIP_WAITING" });
+  };
+
   const register = () => {
-    navigator.serviceWorker.register("/sw.js").catch((error) => {
+    navigator.serviceWorker.register("/sw.js").then((registration) => {
+      registration.update().catch(() => undefined);
+      activateWaitingWorker(registration);
+
+      registration.addEventListener("updatefound", () => {
+        const worker = registration.installing;
+        worker?.addEventListener("statechange", () => {
+          if (worker.state === "installed" && navigator.serviceWorker.controller) {
+            worker.postMessage({ type: "SKIP_WAITING" });
+          }
+        });
+      });
+    }).catch((error) => {
       console.warn("Service worker registration failed", error);
     });
   };

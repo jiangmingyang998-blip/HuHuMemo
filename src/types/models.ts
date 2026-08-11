@@ -288,6 +288,7 @@ export interface AppSettings {
   privateModeEnabled: boolean;
   biometricReserved: boolean;
   demoDataEnabled?: boolean;
+  demoDataNoticeSeen?: boolean;
   budgetRatios: [number, number, number, number];
   budgetBucketNames: [string, string, string, string];
 }
