@@ -13,6 +13,7 @@ import {
   SoftButton,
   StatCard
 } from "@/components/ui";
+import { addTodoToDeviceCalendar } from "@/services/calendar";
 import { useWorkbenchStore } from "@/store/useWorkbenchStore";
 import { theme } from "@/theme";
 import { NewsBrief, Shift, Todo } from "@/types/models";
@@ -187,23 +188,40 @@ const IncomePanel = () => {
 
 const TodoPanel = () => {
   const state = useWorkbenchStore();
+  const [calendarStatus, setCalendarStatus] = useState("");
+
+  const addCalendarReminder = async (todo: Todo) => {
+    const result = await addTodoToDeviceCalendar(todo);
+    setCalendarStatus(result.message);
+  };
 
   return (
     <>
       <Card tone="pink">
-        <SectionTitle title="今日待办" subtitle="支持完成、撤销、逾期和周期任务字段预留" />
+        <SectionTitle title="今日待办" subtitle="点左侧可切换完成；点加到日历会生成 iPhone 系统日历提醒" />
         <View style={styles.todoList}>
           {state.todos.map((todo) => (
-            <Pressable key={todo.id} onPress={() => state.toggleTodo(todo.id)} style={styles.todoItem}>
-              <CheckCircle2 size={20} color={todo.completed ? theme.color.success : theme.color.cocoaSoft} />
-              <View style={styles.todoTextBox}>
-                <Text style={[styles.todoTitle, todo.completed && styles.todoDone]}>{todo.title}</Text>
-                <Text style={styles.todoMeta}>{todo.date} {todo.dueTime ?? ""} · {todo.priority} · {todo.category}</Text>
+            <View key={todo.id} style={styles.todoItem}>
+              <Pressable accessibilityRole="button" onPress={() => state.toggleTodo(todo.id)} style={styles.todoToggleArea}>
+                <CheckCircle2 size={20} color={todo.completed ? theme.color.success : theme.color.cocoaSoft} />
+                <View style={styles.todoTextBox}>
+                  <Text style={[styles.todoTitle, todo.completed && styles.todoDone]}>{todo.title}</Text>
+                  <Text style={styles.todoMeta}>{todo.date} {todo.dueTime ?? ""} · {todo.priority} · {todo.category}</Text>
+                </View>
+              </Pressable>
+              <View style={styles.todoActions}>
+                <Pill tone={todo.completed ? "mint" : "yellow"}>{todo.completed ? "完成" : "待办"}</Pill>
+                <SoftButton
+                  label="加到日历"
+                  icon={<CalendarDays size={15} color={theme.color.cocoa} />}
+                  onPress={() => addCalendarReminder(todo)}
+                  variant="secondary"
+                />
               </View>
-              <Pill tone={todo.completed ? "mint" : "yellow"}>{todo.completed ? "完成" : "待办"}</Pill>
-            </Pressable>
+            </View>
           ))}
         </View>
+        {calendarStatus ? <Text style={styles.calendarStatus}>{calendarStatus}</Text> : null}
       </Card>
       <RecordSection<Todo>
         title="待办事项"
@@ -407,8 +425,18 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.md,
     borderWidth: 1,
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: theme.spacing.sm,
     padding: theme.spacing.md
+  },
+  todoToggleArea: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexGrow: 1,
+    flexShrink: 1,
+    gap: theme.spacing.sm,
+    minHeight: 44,
+    minWidth: 210
   },
   todoTextBox: {
     flex: 1
@@ -426,6 +454,19 @@ const styles = StyleSheet.create({
     color: theme.color.cocoaSoft,
     fontSize: theme.text.small,
     marginTop: 4
+  },
+  todoActions: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing.sm
+  },
+  calendarStatus: {
+    color: theme.color.roseText,
+    fontSize: theme.text.small,
+    fontWeight: "800",
+    lineHeight: 20,
+    marginTop: theme.spacing.md
   },
   newsStats: {
     flexDirection: "row",
