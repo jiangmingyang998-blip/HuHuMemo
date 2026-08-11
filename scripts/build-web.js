@@ -97,20 +97,34 @@ if (result.status === 0) {
       return new Response("Static asset binding is unavailable.", { status: 500 });
     }
 
-    const response = await env.ASSETS.fetch(request);
-    if (response.status !== 404) {
-      return response;
+    const url = new URL(request.url);
+    const assetResponse = await fetchAsset(env, request, [
+      url.pathname,
+      "/dist" + url.pathname
+    ]);
+    if (assetResponse.status !== 404) {
+      return assetResponse;
     }
 
     const accept = request.headers.get("accept") || "";
     if (accept.includes("text/html")) {
-      const url = new URL(request.url);
-      return env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
+      return fetchAsset(env, request, ["/index.html", "/dist/index.html"]);
     }
 
-    return response;
+    return assetResponse;
   }
 };
+
+async function fetchAsset(env, request, paths) {
+  for (const path of paths) {
+    const response = await env.ASSETS.fetch(new Request(new URL(path, request.url), request));
+    if (response.status !== 404) {
+      return response;
+    }
+  }
+
+  return new Response("Not found", { status: 404 });
+}
 `
   );
 }
