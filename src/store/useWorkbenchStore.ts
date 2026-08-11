@@ -1,0 +1,376 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { initialWorkbenchData } from "@/data/mockData";
+import { parseLedgerText, parsedToTransaction } from "@/services/aiLedger";
+import { jsonStorage, storageKeys } from "@/services/storage";
+import {
+  AIParsedTransaction,
+  AILedgerParseResult,
+  AppSettings,
+  CollectionKey,
+  LedgerTransaction,
+  ModuleId,
+  SavingGoalTransaction,
+  WorkbenchData
+} from "@/types/models";
+import { monthKey, todayISO } from "@/utils/date";
+
+export const workbenchDataKeys: Array<keyof WorkbenchData> = [
+  "weightGoal",
+  "weightRecords",
+  "mealRecords",
+  "trainingRecords",
+  "periodRecords",
+  "sexRecords",
+  "anniversaries",
+  "outfitRecords",
+  "pets",
+  "petExpenses",
+  "petWeightRecords",
+  "petBathRecords",
+  "petDewormRecords",
+  "accounts",
+  "transactions",
+  "budgetPlans",
+  "budgetBuckets",
+  "savingGoals",
+  "savingGoalTransactions",
+  "shifts",
+  "todos",
+  "newsBriefs",
+  "reminderRules",
+  "settings",
+  "weather"
+];
+
+type TabMap = Partial<Record<ModuleId, string>>;
+
+interface WorkbenchState extends WorkbenchData {
+  selectedModule: ModuleId;
+  searchQuery: string;
+  activeTabs: TabMap;
+  privacyUnlocked: boolean;
+  aiResult?: AILedgerParseResult;
+  setSelectedModule: (moduleId: ModuleId) => void;
+  setSearchQuery: (query: string) => void;
+  setActiveTab: (moduleId: ModuleId, tab: string) => void;
+  togglePrivacy: () => void;
+  addRecord: (collection: CollectionKey, record: Record<string, unknown>) => void;
+  updateRecord: (collection: CollectionKey, id: string, patch: Record<string, unknown>) => void;
+  deleteRecord: (collection: CollectionKey, id: string) => void;
+  toggleTodo: (id: string) => void;
+  updateSettings: (patch: Partial<AppSettings>) => void;
+  runAIParse: (rawText: string) => void;
+  updateAIParsedTransaction: (id: string, patch: Partial<AIParsedTransaction>) => void;
+  confirmAITransaction: (id: string) => void;
+  clearAIResult: () => void;
+  recalculateCurrentBudget: (monthlyIncome: number) => void;
+  addSavingGoalTransaction: (transaction: Omit<SavingGoalTransaction, "id" | "createdAt" | "updatedAt">) => void;
+  toggleReminderRule: (id: string) => void;
+  toggleNewsSaved: (id: string) => void;
+  toggleNewsRead: (id: string) => void;
+  replaceData: (data: Partial<WorkbenchData>) => void;
+  clearDemoData: () => void;
+  restoreDemoData: () => void;
+}
+
+const now = () => new Date().toISOString();
+
+const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.round(Math.random() * 9999)}`;
+
+const normalizeRecord = (collection: CollectionKey, record: Record<string, unknown>) => ({
+  ...record,
+  id: typeof record.id === "string" ? record.id : makeId(collection),
+  createdAt: typeof record.createdAt === "string" ? record.createdAt : now(),
+  updatedAt: now()
+});
+
+const applyBudgetDelta = (state: WorkbenchState, bucketId: string | undefined, delta: number) => {
+  if (!bucketId || !delta) return state.budgetBuckets;
+  return state.budgetBuckets.map((bucket) => {
+    if (bucket.id !== bucketId) return bucket;
+    const usedAmount = Math.max(0, bucket.usedAmount + delta);
+    return {
+      ...bucket,
+      usedAmount,
+      remainingAmount: Math.max(0, bucket.plannedAmount - usedAmount),
+      updatedAt: now()
+    };
+  });
+};
+
+const transactionContribution = (transaction: Partial<LedgerTransaction> | undefined) => {
+  if (!transaction || transaction.status !== "confirmed" || transaction.type !== "expense") {
+    return { bucketId: undefined, amount: 0 };
+  }
+  return { bucketId: transaction.budgetBucketId, amount: Number(transaction.amount ?? 0) };
+};
+
+export const pickWorkbenchData = (state: Partial<WorkbenchData>) =>
+  workbenchDataKeys.reduce((acc, key) => {
+    if (state[key] !== undefined) {
+      return {
+        ...acc,
+        [key]: state[key]
+      };
+    }
+    return acc;
+  }, {} as Partial<WorkbenchData>);
+
+const cleanLocalData = (state: WorkbenchState): Partial<WorkbenchData> => ({
+  ...initialWorkbenchData,
+  weightRecords: [],
+  mealRecords: [],
+  trainingRecords: [],
+  periodRecords: [],
+  sexRecords: [],
+  anniversaries: [],
+  outfitRecords: [],
+  pets: [],
+  petExpenses: [],
+  petWeightRecords: [],
+  petBathRecords: [],
+  petDewormRecords: [],
+  accounts: [
+    {
+      id: "account-local",
+      name: "本地账户",
+      type: "digital",
+      balance: 0
+    }
+  ],
+  transactions: [],
+  budgetPlans: [],
+  budgetBuckets: [],
+  savingGoals: [],
+  savingGoalTransactions: [],
+  shifts: [],
+  todos: [],
+  newsBriefs: [],
+  settings: state.settings,
+  reminderRules: state.reminderRules,
+  weather: state.weather
+});
+
+export const useWorkbenchStore = create<WorkbenchState>()(
+  persist(
+    (set, get) => ({
+      ...initialWorkbenchData,
+      selectedModule: "dashboard",
+      searchQuery: "",
+      activeTabs: {
+        life: "减肥",
+        pets: "宠物档案",
+        finance: "账本",
+        work: "排班",
+        settings: "主题"
+      },
+      privacyUnlocked: false,
+      aiResult: undefined,
+      setSelectedModule: (moduleId) => set({ selectedModule: moduleId }),
+      setSearchQuery: (searchQuery) => set({ searchQuery }),
+      setActiveTab: (moduleId, tab) =>
+        set((state) => ({ activeTabs: { ...state.activeTabs, [moduleId]: tab } })),
+      togglePrivacy: () => set((state) => ({ privacyUnlocked: !state.privacyUnlocked })),
+      addRecord: (collection, record) =>
+        set((state) => {
+          const item = normalizeRecord(collection, record);
+          const list = (state[collection] as unknown[]) ?? [];
+          const next: Partial<WorkbenchState> = {
+            [collection]: [item, ...list]
+          } as Partial<WorkbenchState>;
+
+          if (collection === "transactions") {
+            const contribution = transactionContribution(item as LedgerTransaction);
+            next.budgetBuckets = applyBudgetDelta(state, contribution.bucketId, contribution.amount);
+          }
+
+          if (collection === "savingGoalTransactions") {
+            const transaction = item as SavingGoalTransaction;
+            const delta = transaction.type === "deposit" ? transaction.amount : -transaction.amount;
+            next.savingGoals = state.savingGoals.map((goal) =>
+              goal.id === transaction.goalId
+                ? { ...goal, savedAmount: Math.max(0, goal.savedAmount + delta), updatedAt: now() }
+                : goal
+            );
+          }
+
+          return next;
+        }),
+      updateRecord: (collection, id, patch) =>
+        set((state) => {
+          const list = ((state[collection] as unknown[]) ?? []) as Array<Record<string, unknown>>;
+          const previous = list.find((item) => item.id === id);
+          const updatedList = list.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  ...patch,
+                  updatedAt: now()
+                }
+              : item
+          );
+          const next: Partial<WorkbenchState> = { [collection]: updatedList } as Partial<WorkbenchState>;
+
+          if (collection === "transactions") {
+            const oldContribution = transactionContribution(previous as unknown as LedgerTransaction);
+            const nextTransaction = updatedList.find((item) => item.id === id) as unknown as LedgerTransaction;
+            const newContribution = transactionContribution(nextTransaction);
+            let buckets = applyBudgetDelta(state, oldContribution.bucketId, -oldContribution.amount);
+            buckets = applyBudgetDelta({ ...state, budgetBuckets: buckets } as WorkbenchState, newContribution.bucketId, newContribution.amount);
+            next.budgetBuckets = buckets;
+          }
+
+          return next;
+        }),
+      deleteRecord: (collection, id) =>
+        set((state) => {
+          const list = ((state[collection] as unknown[]) ?? []) as Array<Record<string, unknown>>;
+          const previous = list.find((item) => item.id === id);
+          const next: Partial<WorkbenchState> = {
+            [collection]: list.filter((item) => item.id !== id)
+          } as Partial<WorkbenchState>;
+
+          if (collection === "transactions") {
+            const contribution = transactionContribution(previous as unknown as LedgerTransaction);
+            next.budgetBuckets = applyBudgetDelta(state, contribution.bucketId, -contribution.amount);
+          }
+
+          return next;
+        }),
+      toggleTodo: (id) =>
+        set((state) => ({
+          todos: state.todos.map((todo) =>
+            todo.id === id
+              ? {
+                  ...todo,
+                  completed: !todo.completed,
+                  completedAt: todo.completed ? undefined : now(),
+                  updatedAt: now()
+                }
+              : todo
+          )
+        })),
+      updateSettings: (patch) =>
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            ...patch
+          }
+        })),
+      runAIParse: (rawText) =>
+        set((state) => ({
+          aiResult: parseLedgerText(rawText, state.accounts[0]?.id, state.budgetBuckets)
+        })),
+      updateAIParsedTransaction: (id, patch) =>
+        set((state) => {
+          if (!state.aiResult) return {};
+          return {
+            aiResult: {
+              ...state.aiResult,
+              parsedTransactions: state.aiResult.parsedTransactions.map((item) =>
+                item.id === id ? { ...item, ...patch } : item
+              )
+            }
+          };
+        }),
+      confirmAITransaction: (id) => {
+        const parsed = get().aiResult?.parsedTransactions.find((item) => item.id === id);
+        if (!parsed) return;
+        get().addRecord("transactions", parsedToTransaction(parsed));
+        set((state) => {
+          if (!state.aiResult) return {};
+          const remaining = state.aiResult.parsedTransactions.filter((item) => item.id !== id);
+          return {
+            aiResult: {
+              ...state.aiResult,
+              parsedTransactions: remaining,
+              confirmationStatus: remaining.length ? "needs-confirmation" : "confirmed"
+            }
+          };
+        });
+      },
+      clearAIResult: () => set({ aiResult: undefined }),
+      recalculateCurrentBudget: (monthlyIncome) =>
+        set((state) => {
+          const month = monthKey();
+          const planId = state.budgetPlans.find((plan) => plan.month === month)?.id ?? makeId("budget-plan");
+          const ratios = state.settings.budgetRatios;
+          const names = state.settings.budgetBucketNames;
+          const plan = {
+            id: planId,
+            month,
+            monthlyIncome,
+            totalBudget: monthlyIncome,
+            createdAt: now(),
+            updatedAt: now()
+          };
+          const budgetBuckets = ratios.map((ratio, index) => {
+            const plannedAmount = Math.round(monthlyIncome * (ratio / 100));
+            const old = state.budgetBuckets.find((bucket) => bucket.planId === planId && bucket.name === names[index]);
+            const usedAmount = old?.usedAmount ?? 0;
+            return {
+              id: old?.id ?? makeId("bucket"),
+              planId,
+              name: names[index],
+              ratio,
+              plannedAmount,
+              usedAmount,
+              remainingAmount: Math.max(0, plannedAmount - usedAmount),
+              createdAt: old?.createdAt ?? now(),
+              updatedAt: now()
+            };
+          });
+
+          return {
+            budgetPlans: [plan, ...state.budgetPlans.filter((item) => item.id !== planId)],
+            budgetBuckets: [
+              ...budgetBuckets,
+              ...state.budgetBuckets.filter((bucket) => bucket.planId !== planId)
+            ]
+          };
+        }),
+      addSavingGoalTransaction: (transaction) => {
+        get().addRecord("savingGoalTransactions", transaction);
+      },
+      toggleReminderRule: (id) =>
+        set((state) => ({
+          reminderRules: state.reminderRules.map((rule) =>
+            rule.id === id ? { ...rule, enabled: !rule.enabled, updatedAt: now() } : rule
+          )
+        })),
+      toggleNewsSaved: (id) =>
+        set((state) => ({
+          newsBriefs: state.newsBriefs.map((item) =>
+            item.id === id ? { ...item, isSaved: !item.isSaved, updatedAt: now() } : item
+          )
+        })),
+      toggleNewsRead: (id) =>
+        set((state) => ({
+          newsBriefs: state.newsBriefs.map((item) =>
+            item.id === id ? { ...item, isRead: !item.isRead, updatedAt: now() } : item
+          )
+        })),
+      replaceData: (data) =>
+        set((state) => ({
+          ...state,
+          ...pickWorkbenchData(data)
+        })),
+      clearDemoData: () =>
+        set((state) => ({
+          ...state,
+          ...cleanLocalData(state)
+        })),
+      restoreDemoData: () =>
+        set((state) => ({
+          ...state,
+          ...initialWorkbenchData
+        }))
+    }),
+    {
+      name: storageKeys.workbench,
+      storage: createJSONStorage(() => jsonStorage),
+      partialize: (state) => pickWorkbenchData(state)
+    }
+  )
+);
