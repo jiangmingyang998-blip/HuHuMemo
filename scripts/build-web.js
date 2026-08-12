@@ -147,6 +147,24 @@ function mirrorExpoAssetsToPlainPath(distDir) {
   }
 }
 
+function inlineWebEntrypoint(html, distDir) {
+  const scriptMatch = html.match(/<script\s+src="([^"]*entry-[^"]+\.js)"\s+defer><\/script>/);
+  if (!scriptMatch) return html;
+
+  const scriptSrc = scriptMatch[1];
+  const scriptPath = path.join(distDir, scriptSrc.replace(/^\//, ""));
+  if (!fs.existsSync(scriptPath)) return html;
+
+  const script = fs
+    .readFileSync(scriptPath, "utf8")
+    .replace(/<\/script/gi, "<\\/script");
+
+  return html.replace(
+    scriptMatch[0],
+    () => `<script data-inline-entry="${scriptSrc}">\n${script}\n</script>`
+  );
+}
+
 const fallbackMarkup = `
     <style id="pwa-loading-fallback-style">
       #pwa-loading-fallback {
@@ -196,6 +214,7 @@ if (result.status === 0) {
   let html = fs.readFileSync(htmlPath, "utf8");
 
   html = html.replace(/(["'])\/_expo\/static\//g, "$1/assets/");
+  html = inlineWebEntrypoint(html, path.join(cwd, "dist"));
 
   html = html.replace('<html lang="en">', '<html lang="zh-CN">');
   html = html.replace(
