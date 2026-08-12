@@ -135,9 +135,67 @@ function createAssetResponse(path, asset) {
 `;
 }
 
+function mirrorExpoAssetsToPlainPath(distDir) {
+  const expoStaticDir = path.join(distDir, "_expo", "static");
+  if (!fs.existsSync(expoStaticDir)) return;
+
+  for (const filePath of walkFiles(expoStaticDir)) {
+    const relativePath = path.relative(expoStaticDir, filePath);
+    const targetPath = path.join(distDir, "assets", relativePath);
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    fs.copyFileSync(filePath, targetPath);
+  }
+}
+
+const fallbackMarkup = `
+    <style id="pwa-loading-fallback-style">
+      #pwa-loading-fallback {
+        align-items: center;
+        background: #FFF8E6;
+        color: #5B4636;
+        display: flex;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        inset: 0;
+        justify-content: center;
+        padding: 24px;
+        position: fixed;
+        text-align: center;
+        z-index: 0;
+      }
+      #pwa-loading-fallback strong {
+        display: block;
+        font-size: 22px;
+        margin-bottom: 10px;
+      }
+      #pwa-loading-fallback span {
+        color: #8B735E;
+        display: block;
+        font-size: 14px;
+        line-height: 1.7;
+        max-width: 360px;
+      }
+      #root:not(:empty) + #pwa-loading-fallback {
+        display: none;
+      }
+    </style>
+  `;
+
+const fallbackBody = `
+    <div id="pwa-loading-fallback" aria-live="polite">
+      <div>
+        <strong>个人工作台正在加载</strong>
+        <span>如果这个提示一直不消失，说明当前浏览器或网络没有加载到应用文件。请换 Safari / Chrome 打开，或切换 4G/5G、Wi-Fi 后再试。</span>
+      </div>
+    </div>
+  `;
+
 if (result.status === 0) {
+  mirrorExpoAssetsToPlainPath(path.join(cwd, "dist"));
+
   const htmlPath = path.join(cwd, "dist", "index.html");
   let html = fs.readFileSync(htmlPath, "utf8");
+
+  html = html.replace(/(["'])\/_expo\/static\//g, "$1/assets/");
 
   html = html.replace('<html lang="en">', '<html lang="zh-CN">');
   html = html.replace(
@@ -182,6 +240,14 @@ if (result.status === 0) {
 
   if (!html.includes('id="pwa-safe-area"')) {
     html = html.replace("</head>", `${pwaHead}\n  </head>`);
+  }
+
+  if (!html.includes('id="pwa-loading-fallback-style"')) {
+    html = html.replace("</head>", `${fallbackMarkup}\n  </head>`);
+  }
+
+  if (!html.includes('id="pwa-loading-fallback"')) {
+    html = html.replace("</body>", `${fallbackBody}\n  </body>`);
   }
 
   fs.writeFileSync(htmlPath, html);
