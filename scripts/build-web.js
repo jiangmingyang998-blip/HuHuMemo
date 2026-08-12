@@ -21,10 +21,8 @@ fs.mkdirSync(env.TEMP, { recursive: true });
 fs.rmSync(path.join(cwd, "dist"), { recursive: true, force: true });
 
 const result = cp.spawnSync(
-  process.platform === "win32" ? "cmd.exe" : path.join(cwd, "node_modules", ".bin", "expo"),
-  process.platform === "win32"
-    ? ["/d", "/c", "node_modules\\.bin\\expo.cmd export -p web --output-dir dist"]
-    : ["export", "-p", "web", "--output-dir", "dist"],
+  process.execPath,
+  [path.join(cwd, "node_modules", "expo", "bin", "cli"), "export", "-p", "web", "--output-dir", "dist"],
   {
     cwd,
     env,

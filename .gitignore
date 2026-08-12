@@ -15,3 +15,5 @@ android-preview.png
 iphone-preview.png
 .DS_Store
 *.local
+
+.vercel
