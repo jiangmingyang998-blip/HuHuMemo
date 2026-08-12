@@ -46,6 +46,10 @@ const moduleTitle: Record<ModuleId, string> = {
 };
 
 export const WorkbenchApp = () => {
+  if (typeof window !== "undefined") {
+    window.__PERSONAL_WORKBENCH_MARK__?.("app-render");
+  }
+
   const { width } = useWindowDimensions();
   const mobile = width < 760;
   const compact = width < 1040 && !mobile;
@@ -58,6 +62,7 @@ export const WorkbenchApp = () => {
   const reminders = generateReminders(state);
 
   useEffect(() => {
+    window.__PERSONAL_WORKBENCH_MARK__?.("app-mounted");
     registerPWA();
   }, []);
 

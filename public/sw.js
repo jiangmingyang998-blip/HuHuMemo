@@ -1,8 +1,8 @@
-const CACHE_VERSION = "personal-workbench-pwa-v7";
+const CACHE_VERSION = "personal-workbench-pwa-v8";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const CORE_ASSETS = [
-  "/",
+  "/offline.html",
   "/manifest.webmanifest",
   "/icons/favicon.png",
   "/icons/apple-touch-icon.png",
@@ -15,7 +15,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then((cache) => cache.addAll(CORE_ASSETS.map((asset) => new Request(asset, { cache: "reload" }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -50,13 +50,11 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-store" })
         .then((response) => {
-          const copy = response.clone();
-          caches.open(RUNTIME_CACHE).then((cache) => cache.put("/", copy));
           return response;
         })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match("/")))
+        .catch(() => caches.match("/offline.html"))
     );
     return;
   }

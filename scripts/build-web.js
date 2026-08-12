@@ -195,16 +195,102 @@ const fallbackMarkup = `
       #root:not(:empty) + #pwa-loading-fallback {
         display: none;
       }
+      #pwa-loading-fallback .fallback-actions {
+        display: none;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+        margin-top: 18px;
+      }
+      #pwa-loading-fallback[data-state="failed"] .fallback-actions {
+        display: flex;
+      }
+      #pwa-loading-fallback button {
+        background: #F7AFC9;
+        border: 1px solid #E994B7;
+        border-radius: 999px;
+        color: #5B4636;
+        font: inherit;
+        font-weight: 800;
+        min-height: 44px;
+        padding: 0 16px;
+      }
     </style>
   `;
 
 const fallbackBody = `
     <div id="pwa-loading-fallback" aria-live="polite">
       <div>
-        <strong>个人工作台正在加载</strong>
-        <span>如果这个提示一直不消失，说明当前浏览器或网络没有加载到应用文件。请换 Safari / Chrome 打开，或切换 4G/5G、Wi-Fi 后再试。</span>
+        <strong id="pwa-loading-title">&#20010;&#20154;&#24037;&#20316;&#21488;&#27491;&#22312;&#21152;&#36733;</strong>
+        <span id="pwa-loading-message">&#27491;&#22312;&#35831;&#27714;&#24212;&#29992;&#25991;&#20214;&#24182;&#21551;&#21160;&#26412;&#22320;&#25968;&#25454;&#24211;&#12290;</span>
+        <div class="fallback-actions">
+          <button id="pwa-reload-button" type="button">&#21047;&#26032;&#37325;&#35797;</button>
+          <button id="pwa-repair-button" type="button">&#20462;&#22797;&#32531;&#23384;</button>
+        </div>
       </div>
     </div>
+  `;
+
+const diagnosticScript = `
+    <script id="pwa-boot-diagnostics">
+      (function () {
+        var startedAt = Date.now();
+        var steps = [];
+        function log(step, detail) {
+          var item = { step: step, at: Date.now() - startedAt, detail: detail || null };
+          steps.push(item);
+          window.__PERSONAL_WORKBENCH_BOOT__ = steps;
+          try { console.info("[personal-workbench]", step, detail || ""); } catch (_) {}
+        }
+        function rootHasContent() {
+          var root = document.getElementById("root");
+          return !!(root && root.childNodes && root.childNodes.length);
+        }
+        function setFailure(message) {
+          var fallback = document.getElementById("pwa-loading-fallback");
+          var title = document.getElementById("pwa-loading-title");
+          var body = document.getElementById("pwa-loading-message");
+          if (!fallback || rootHasContent()) return;
+          fallback.setAttribute("data-state", "failed");
+          if (title) title.textContent = "\\u52a0\\u8f7d\\u6ca1\\u6709\\u5b8c\\u6210";
+          if (body) body.textContent = message + "\\u3002\\u8fd9\\u4e0d\\u4f1a\\u5220\\u9664\\u4f60\\u7684\\u672c\\u5730\\u6570\\u636e\\uff0c\\u53ef\\u4ee5\\u5148\\u70b9\\u201c\\u4fee\\u590d\\u7f13\\u5b58\\u201d\\u3002";
+        }
+        window.__PERSONAL_WORKBENCH_MARK__ = log;
+        window.addEventListener("error", function (event) {
+          log("window.error", event.message || String(event.error || "unknown"));
+          setFailure("\\u5e94\\u7528\\u811a\\u672c\\u6267\\u884c\\u51fa\\u9519");
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          log("window.unhandledrejection", String(event.reason || "unknown"));
+          setFailure("\\u5e94\\u7528\\u521d\\u59cb\\u5316\\u5f02\\u6b65\\u5931\\u8d25");
+        });
+        document.addEventListener("DOMContentLoaded", function () {
+          log("dom-content-loaded");
+          var reload = document.getElementById("pwa-reload-button");
+          var repair = document.getElementById("pwa-repair-button");
+          if (reload) {
+            reload.addEventListener("click", function () {
+              window.location.href = "/?reload=" + Date.now();
+            });
+          }
+          if (repair) {
+            repair.addEventListener("click", function () {
+              window.location.href = "/reset.html?from=loading&ts=" + Date.now();
+            });
+          }
+        });
+        window.addEventListener("load", function () {
+          log("window-load");
+        });
+        setTimeout(function () {
+          if (!rootHasContent()) {
+            log("mount-timeout", steps);
+            setFailure("\\u8d85\\u8fc7 10 \\u79d2\\u4ecd\\u672a\\u8fdb\\u5165\\u4e3b\\u9875");
+          }
+        }, 10000);
+        log("boot-script-installed");
+      })();
+    </script>
   `;
 
 if (result.status === 0) {
@@ -214,7 +300,6 @@ if (result.status === 0) {
   let html = fs.readFileSync(htmlPath, "utf8");
 
   html = html.replace(/(["'])\/_expo\/static\//g, "$1/assets/");
-  html = inlineWebEntrypoint(html, path.join(cwd, "dist"));
 
   html = html.replace('<html lang="en">', '<html lang="zh-CN">');
   html = html.replace(
@@ -263,6 +348,10 @@ if (result.status === 0) {
 
   if (!html.includes('id="pwa-loading-fallback-style"')) {
     html = html.replace("</head>", `${fallbackMarkup}\n  </head>`);
+  }
+
+  if (!html.includes('id="pwa-boot-diagnostics"')) {
+    html = html.replace("</head>", `${diagnosticScript}\n  </head>`);
   }
 
   if (!html.includes('id="pwa-loading-fallback"')) {
