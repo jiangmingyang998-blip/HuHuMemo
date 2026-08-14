@@ -20,6 +20,23 @@ const webTextWrap = {
   wordBreak: "break-all"
 } as unknown as TextStyle;
 
+let demoBannerVisibleInRuntime = false;
+const demoBannerSessionKey = "personal-workbench:demo-banner-visible";
+
+const readDemoBannerSessionVisible = () => {
+  if (typeof window === "undefined") return false;
+  return window.sessionStorage.getItem(demoBannerSessionKey) === "1";
+};
+
+const setDemoBannerSessionVisible = (visible: boolean) => {
+  if (typeof window === "undefined") return;
+  if (visible) {
+    window.sessionStorage.setItem(demoBannerSessionKey, "1");
+    return;
+  }
+  window.sessionStorage.removeItem(demoBannerSessionKey);
+};
+
 const useStoreHydrated = () => {
   const [hydrated, setHydrated] = useState(() => useWorkbenchStore.persist.hasHydrated());
 
@@ -51,7 +68,9 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   const todayShift = state.shifts.find((shift) => shift.date === today);
   const trainingToday = state.trainingRecords.find((item) => item.trainingDate === today);
   const latestNews = state.newsBriefs[0];
-  const [showDemoBanner, setShowDemoBanner] = useState(false);
+  const [showDemoBanner, setShowDemoBanner] = useState(
+    () => demoBannerVisibleInRuntime || readDemoBannerSessionVisible()
+  );
   const demoBannerOpenedRef = useRef(false);
   const shouldShowFirstDemoBanner =
     storeHydrated && state.settings.demoDataEnabled !== false && !state.settings.demoDataNoticeSeen;
@@ -65,6 +84,8 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   useEffect(() => {
     if (!shouldShowFirstDemoBanner || demoBannerOpenedRef.current) return;
     demoBannerOpenedRef.current = true;
+    demoBannerVisibleInRuntime = true;
+    setDemoBannerSessionVisible(true);
     setShowDemoBanner(true);
   }, [shouldShowFirstDemoBanner]);
 
@@ -73,22 +94,28 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
     state.markDemoDataNoticeSeen();
   }, [showDemoBanner, state]);
 
+  const hideDemoBanner = () => {
+    demoBannerVisibleInRuntime = false;
+    setDemoBannerSessionVisible(false);
+    setShowDemoBanner(false);
+  };
+
   return (
     <ScreenScroll>
       {showDemoBanner ? (
         <DemoDataBanner
           onStart={() => {
             state.clearDemoData();
-            setShowDemoBanner(false);
+            hideDemoBanner();
           }}
           onBackup={() => {
             state.markDemoDataNoticeSeen();
-            setShowDemoBanner(false);
+            hideDemoBanner();
             goTo("settings", "隐私");
           }}
           onDismiss={() => {
             state.markDemoDataNoticeSeen();
-            setShowDemoBanner(false);
+            hideDemoBanner();
           }}
         />
       ) : null}

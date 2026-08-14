@@ -55,7 +55,7 @@ const launch = async (profile, port) => {
     });
   await send("Runtime.enable");
   await send("Page.enable");
-  await sleep(3500);
+  await sleep(6500);
   return { browser, ws, send };
 };
 
@@ -81,6 +81,29 @@ const evaluate = async (session, expression) => {
 
 const bannerVisible = (session) =>
   evaluate(session, `document.body.innerText.includes("当前展示的是演示数据")`);
+
+const pageSnapshot = (session) =>
+  evaluate(session, `
+    (async () => {
+      const state = await new Promise((resolve) => {
+        const request = indexedDB.open(${JSON.stringify(dbName)});
+        request.onerror = () => resolve(null);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("keyValue", "readonly");
+          const get = tx.objectStore("keyValue").get(${JSON.stringify(storageKey)});
+          get.onsuccess = () => resolve(get.result ? JSON.parse(get.result.value).state : null);
+          get.onerror = () => resolve(null);
+        };
+      });
+      return {
+        url: location.href,
+        title: document.title,
+        text: document.body.innerText.slice(0, 360),
+        settings: state?.settings || null
+      };
+    })()
+  `);
 
 const clickText = (session, text) =>
   evaluate(session, `
@@ -174,6 +197,8 @@ async function main() {
   let session = await launch(profileA, basePort);
   try {
     results.freshShowsBanner = await bannerVisible(session);
+    results.freshSnapshot = await pageSnapshot(session);
+    if (!results.freshShowsBanner) console.log(JSON.stringify(results, null, 2));
     assert(results.freshShowsBanner, "fresh environment did not show demo banner");
 
     await injectUserTodoAndResetPrompt(session);
