@@ -140,36 +140,43 @@ export const pickWorkbenchData = (state: Partial<WorkbenchData>) =>
     return acc;
   }, {} as Partial<WorkbenchData>);
 
+const demoRecordIdsByCollection = workbenchDataKeys.reduce((acc, key) => {
+  const value = initialWorkbenchData[key];
+  if (Array.isArray(value)) {
+    acc[key as CollectionKey] = new Set(value.map((item) => item.id).filter(Boolean));
+  }
+  return acc;
+}, {} as Partial<Record<CollectionKey, Set<string>>>);
+
+const removeDemoRecords = <T extends { id: string }>(collection: CollectionKey, records: T[]) => {
+  const demoIds = demoRecordIdsByCollection[collection];
+  if (!demoIds?.size) return records;
+  return records.filter((record) => !demoIds.has(record.id));
+};
+
 const cleanLocalData = (state: WorkbenchState): Partial<WorkbenchData> => ({
-  ...initialWorkbenchData,
-  weightRecords: [],
-  mealRecords: [],
-  trainingRecords: [],
-  periodRecords: [],
-  sexRecords: [],
-  anniversaries: [],
-  outfitRecords: [],
-  pets: [],
-  petExpenses: [],
-  petWeightRecords: [],
-  petBathRecords: [],
-  petDewormRecords: [],
-  accounts: [
-    {
-      id: "account-local",
-      name: "本地账户",
-      type: "digital",
-      balance: 0
-    }
-  ],
-  transactions: [],
-  budgetPlans: [],
-  budgetBuckets: [],
-  savingGoals: [],
-  savingGoalTransactions: [],
-  shifts: [],
-  todos: [],
-  newsBriefs: [],
+  weightGoal: state.weightGoal,
+  weightRecords: removeDemoRecords("weightRecords", state.weightRecords),
+  mealRecords: removeDemoRecords("mealRecords", state.mealRecords),
+  trainingRecords: removeDemoRecords("trainingRecords", state.trainingRecords),
+  periodRecords: removeDemoRecords("periodRecords", state.periodRecords),
+  sexRecords: removeDemoRecords("sexRecords", state.sexRecords),
+  anniversaries: removeDemoRecords("anniversaries", state.anniversaries),
+  outfitRecords: removeDemoRecords("outfitRecords", state.outfitRecords),
+  pets: removeDemoRecords("pets", state.pets),
+  petExpenses: removeDemoRecords("petExpenses", state.petExpenses),
+  petWeightRecords: removeDemoRecords("petWeightRecords", state.petWeightRecords),
+  petBathRecords: removeDemoRecords("petBathRecords", state.petBathRecords),
+  petDewormRecords: removeDemoRecords("petDewormRecords", state.petDewormRecords),
+  accounts: removeDemoRecords("accounts", state.accounts),
+  transactions: removeDemoRecords("transactions", state.transactions),
+  budgetPlans: removeDemoRecords("budgetPlans", state.budgetPlans),
+  budgetBuckets: removeDemoRecords("budgetBuckets", state.budgetBuckets),
+  savingGoals: removeDemoRecords("savingGoals", state.savingGoals),
+  savingGoalTransactions: removeDemoRecords("savingGoalTransactions", state.savingGoalTransactions),
+  shifts: removeDemoRecords("shifts", state.shifts),
+  todos: removeDemoRecords("todos", state.todos),
+  newsBriefs: removeDemoRecords("newsBriefs", state.newsBriefs),
   settings: state.settings,
   reminderRules: state.reminderRules,
   weather: state.weather

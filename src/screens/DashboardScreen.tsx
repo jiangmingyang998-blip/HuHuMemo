@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TextStyle, View } from "react-native";
 import { CalendarDays, Dumbbell, Newspaper, PawPrint, Shirt, Sparkles, Utensils } from "lucide-react-native";
 import { Card, MiniBarChart, Pill, ProgressBar, ScreenScroll, SectionTitle, SoftButton, StatCard } from "@/components/ui";
@@ -20,8 +20,26 @@ const webTextWrap = {
   wordBreak: "break-all"
 } as unknown as TextStyle;
 
+const useStoreHydrated = () => {
+  const [hydrated, setHydrated] = useState(() => useWorkbenchStore.persist.hasHydrated());
+
+  useEffect(() => {
+    if (useWorkbenchStore.persist.hasHydrated()) {
+      setHydrated(true);
+      return undefined;
+    }
+
+    return useWorkbenchStore.persist.onFinishHydration(() => {
+      setHydrated(true);
+    });
+  }, []);
+
+  return hydrated;
+};
+
 export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }) => {
   const state = useWorkbenchStore();
+  const storeHydrated = useStoreHydrated();
   const today = todayISO();
   const weight = weightProgress(state.weightGoal, state.weightRecords);
   const calories = mealCaloriesForDate(state.mealRecords, today);
@@ -33,9 +51,10 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   const todayShift = state.shifts.find((shift) => shift.date === today);
   const trainingToday = state.trainingRecords.find((item) => item.trainingDate === today);
   const latestNews = state.newsBriefs[0];
-  const [showDemoBanner, setShowDemoBanner] = useState(
-    state.settings.demoDataEnabled !== false && !state.settings.demoDataNoticeSeen
-  );
+  const [showDemoBanner, setShowDemoBanner] = useState(false);
+  const demoBannerOpenedRef = useRef(false);
+  const shouldShowFirstDemoBanner =
+    storeHydrated && state.settings.demoDataEnabled !== false && !state.settings.demoDataNoticeSeen;
   const goTo = (moduleId: ModuleId, tab?: string) => {
     if (tab) {
       state.setActiveTab(moduleId, tab);
@@ -44,10 +63,15 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   };
 
   useEffect(() => {
-    if (showDemoBanner) {
-      state.markDemoDataNoticeSeen();
-    }
-  }, []);
+    if (!shouldShowFirstDemoBanner || demoBannerOpenedRef.current) return;
+    demoBannerOpenedRef.current = true;
+    setShowDemoBanner(true);
+  }, [shouldShowFirstDemoBanner]);
+
+  useEffect(() => {
+    if (!showDemoBanner || state.settings.demoDataNoticeSeen) return;
+    state.markDemoDataNoticeSeen();
+  }, [showDemoBanner, state]);
 
   return (
     <ScreenScroll>
@@ -58,10 +82,14 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
             setShowDemoBanner(false);
           }}
           onBackup={() => {
+            state.markDemoDataNoticeSeen();
             setShowDemoBanner(false);
             goTo("settings", "隐私");
           }}
-          onDismiss={() => setShowDemoBanner(false)}
+          onDismiss={() => {
+            state.markDemoDataNoticeSeen();
+            setShowDemoBanner(false);
+          }}
         />
       ) : null}
 
