@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Linking from "expo-linking";
 import { CalendarDays, CheckCircle2, Clock, Copy, Newspaper, Star } from "lucide-react-native";
 import {
   Card,
+  EmptyState,
   MiniBarChart,
+  ModuleFormModal,
   Pill,
   RecordSection,
   ScreenScroll,
@@ -20,18 +22,14 @@ import { NewsBrief, Shift, Todo } from "@/types/models";
 import { addDays, monthDates, todayISO, weekdayDates } from "@/utils/date";
 import { calculateShiftHours, calculateShiftIncome, money, monthlyShiftSummary, todoBuckets } from "@/utils/stats";
 
-const tabs = ["排班", "工时收入", "待办", "每日资讯"];
-
 export const WorkScreen = () => {
   const state = useWorkbenchStore();
-  const activeTab = state.activeTabs.work ?? tabs[0];
-  const setActiveTab = state.setActiveTab;
+  const activeTab = state.activeTabs.work ?? "排班";
   const summary = monthlyShiftSummary(state.shifts, state.settings.defaultHourlyRate);
   const todos = todoBuckets(state.todos);
 
   return (
     <ScreenScroll>
-      <SegmentedControl options={tabs} value={activeTab} onChange={(value) => setActiveTab("work", value)} />
       <View style={styles.statGrid}>
         <StatCard label="本月工时" value={`${summary.hours.toFixed(1)}h`} hint="支持跨天夜班" tone="sky" />
         <StatCard label="预计收入" value={money(summary.income)} hint="工时 + 加班 + 补贴 - 扣款" tone="yellow" />
@@ -63,6 +61,9 @@ const SchedulePanel = () => {
 
   return (
     <>
+      {!state.shifts.length ? (
+        <EmptyState title="本周暂无排班" description="在下方添加班次，排班数据只在工作模块内管理。" />
+      ) : null}
       <Card tone="sky">
         <SectionTitle
           title="排班视图"
@@ -158,13 +159,46 @@ const ShiftRecordSection = () => {
 const IncomePanel = () => {
   const state = useWorkbenchStore();
   const summary = monthlyShiftSummary(state.shifts, state.settings.defaultHourlyRate);
+  const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [rateDraft, setRateDraft] = useState({
+    hourlyRate: state.settings.defaultHourlyRate ? String(state.settings.defaultHourlyRate) : ""
+  });
+
+  const openRateModal = () => {
+    setRateDraft({ hourlyRate: state.settings.defaultHourlyRate ? String(state.settings.defaultHourlyRate) : "" });
+    setRateModalOpen(true);
+  };
+
+  const saveRate = () => {
+    const hourlyRate = Number(rateDraft.hourlyRate);
+    if (!hourlyRate) return;
+    state.updateSettings({ defaultHourlyRate: hourlyRate });
+    setRateModalOpen(false);
+  };
 
   return (
     <>
+      {state.settings.defaultHourlyRate <= 0 ? (
+        <Card tone="pink">
+          <EmptyState title="尚未设置时薪" description="默认时薪在收入模块内配置，保存后立即重新计算收入。" />
+          <SoftButton label="设置时薪" onPress={openRateModal} variant="secondary" />
+        </Card>
+      ) : null}
       <View style={styles.statGrid}>
         <StatCard label="有效工时" value={`${summary.hours.toFixed(1)}h`} hint="下班 - 上班 - 休息" tone="sky" />
-        <StatCard label="预计收入" value={money(summary.income)} hint="含加班、补贴和扣款" tone="yellow" />
-        <StatCard label="默认时薪" value={money(state.settings.defaultHourlyRate)} hint="可在设置中修改" tone="pink" />
+        <StatCard
+          label="预计收入"
+          value={state.settings.defaultHourlyRate > 0 ? money(summary.income) : "--"}
+          hint={state.settings.defaultHourlyRate > 0 ? "来自真实班次" : "请先设置时薪"}
+          tone="yellow"
+        />
+        <StatCard
+          label="默认时薪"
+          value={state.settings.defaultHourlyRate > 0 ? money(state.settings.defaultHourlyRate) : "未设置"}
+          hint="点击修改"
+          tone="pink"
+          onPress={openRateModal}
+        />
       </View>
       <Card>
         <SectionTitle title="每日收入明细" subtitle="跨天夜班自动顺延计算" />
@@ -182,6 +216,17 @@ const IncomePanel = () => {
           </View>
         ))}
       </Card>
+      <ModuleFormModal
+        visible={rateModalOpen}
+        title="设置默认时薪"
+        subtitle="时薪只在收入模块内管理，用于计算班次收入"
+        fields={[{ name: "hourlyRate", label: "默认时薪（元/小时）", type: "number" }]}
+        values={rateDraft}
+        onChange={(values) => setRateDraft(values as typeof rateDraft)}
+        onClose={() => setRateModalOpen(false)}
+        onSubmit={saveRate}
+        submitLabel="保存时薪"
+      />
     </>
   );
 };
@@ -273,16 +318,36 @@ const TodoPanel = () => {
 
 const NewsPanel = () => {
   const state = useWorkbenchStore();
+  const [pushTime, setPushTime] = useState(state.settings.defaultNewsPushTime);
 
   return (
     <>
       <Card tone="yellow">
-        <SectionTitle title="每日权威资讯" subtitle="白名单源、去重聚合、收藏和已读结构已预留" />
-        <View style={styles.newsStats}>
-          <Pill tone="yellow">今日 {state.newsBriefs.length} 条</Pill>
-          <Pill tone="mint">收藏 {state.newsBriefs.filter((item) => item.isSaved).length} 条</Pill>
-          <Pill tone="pink">未读 {state.newsBriefs.filter((item) => !item.isRead).length} 条</Pill>
+        <SectionTitle title="每日权威资讯" subtitle="正式数据源接入前不会展示演示资讯" />
+        <View style={styles.newsPrefs}>
+          <Text style={styles.newsPrefLabel}>推送时间</Text>
+          <TextInput
+            value={pushTime}
+            onChangeText={setPushTime}
+            placeholder="08:00"
+            placeholderTextColor={theme.color.cocoaSoft}
+            style={styles.newsPrefInput}
+          />
+          <SoftButton
+            label="保存偏好"
+            variant="secondary"
+            onPress={() => state.updateSettings({ defaultNewsPushTime: pushTime })}
+          />
         </View>
+        {state.newsBriefs.length ? (
+          <View style={styles.newsStats}>
+            <Pill tone="yellow">今日 {state.newsBriefs.length} 条</Pill>
+            <Pill tone="mint">收藏 {state.newsBriefs.filter((item) => item.isSaved).length} 条</Pill>
+            <Pill tone="pink">未读 {state.newsBriefs.filter((item) => !item.isRead).length} 条</Pill>
+          </View>
+        ) : (
+          <Text style={styles.newsEmpty}>每日资讯服务暂未配置。</Text>
+        )}
       </Card>
       <RecordSection<NewsBrief>
         title="资讯简报"
@@ -472,6 +537,34 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8
+  },
+  newsEmpty: {
+    color: theme.color.cocoaSoft,
+    fontSize: theme.text.body,
+    lineHeight: 22
+  },
+  newsPrefs: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: theme.spacing.sm
+  },
+  newsPrefLabel: {
+    color: theme.color.cocoaSoft,
+    fontSize: theme.text.small,
+    fontWeight: "800"
+  },
+  newsPrefInput: {
+    backgroundColor: theme.color.white,
+    borderColor: theme.color.line,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    color: theme.color.cocoa,
+    fontSize: 16,
+    minWidth: 88,
+    paddingHorizontal: 10,
+    paddingVertical: 8
   },
   newsActions: {
     flexDirection: "row",

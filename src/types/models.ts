@@ -256,6 +256,7 @@ export interface WeatherSnapshot {
   windLevel: string;
   outfitSuggestion: string;
   updatedAt: string;
+  configured?: boolean;
 }
 
 export interface AIParsedTransaction {

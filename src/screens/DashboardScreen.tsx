@@ -15,6 +15,7 @@ import {
   todoBuckets,
   weightProgress
 } from "@/utils/stats";
+import { hasWeightGoal, isWeatherConfigured } from "@/utils/dataState";
 
 const webTextWrap = {
   wordBreak: "break-all"
@@ -59,6 +60,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
   const storeHydrated = useStoreHydrated();
   const today = todayISO();
   const weight = weightProgress(state.weightGoal, state.weightRecords);
+  const weatherReady = isWeatherConfigured(state.weather);
   const calories = mealCaloriesForDate(state.mealRecords, today);
   const todos = todoBuckets(state.todos);
   const currentGoal = state.savingGoals.find((goal) => goal.status === "active");
@@ -131,8 +133,12 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
           <View style={styles.heroStats}>
             <View style={styles.heroMini}>
               <Shirt size={18} color={theme.color.roseText} />
-              <Text style={styles.heroMiniTitle}>{state.weather.city} · {state.weather.weather}</Text>
-              <Text style={styles.heroMiniText}>{state.weather.temperature}°C / UV {state.weather.uvIndex}</Text>
+              <Text style={styles.heroMiniTitle}>
+                {weatherReady ? `${state.weather.city} · ${state.weather.weather}` : "天气未配置"}
+              </Text>
+              <Text style={styles.heroMiniText}>
+                {weatherReady ? `${state.weather.temperature}°C / UV ${state.weather.uvIndex}` : "天气服务暂未配置"}
+              </Text>
             </View>
             <View style={styles.heroMini}>
               <CalendarDays size={18} color={theme.color.roseText} />
@@ -143,21 +149,53 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
         </Card>
 
         <Card tone="pink" style={styles.weatherCard} onPress={() => goTo("life", "穿搭")} accessibilityLabel="查看今日穿搭记录">
-          <SectionTitle title="今日穿搭" subtitle="天气接口已抽象，当前使用 mock 数据" />
-          <Text style={styles.weatherText}>{state.weather.outfitSuggestion}</Text>
-          <View style={styles.weatherMeta}>
-            <Pill tone="yellow">体感 {state.weather.feelsLike}°C</Pill>
-            <Pill tone="sky">降雨 {state.weather.rainChance}%</Pill>
-            <Pill tone="mint">风力 {state.weather.windLevel}</Pill>
-          </View>
+          <SectionTitle title="今日穿搭" subtitle={weatherReady ? "来自真实天气数据" : "天气服务暂未配置"} />
+          <Text style={styles.weatherText}>
+            {weatherReady ? state.weather.outfitSuggestion : "接入真实天气接口后，这里会生成穿搭建议。"}
+          </Text>
+          {weatherReady ? (
+            <View style={styles.weatherMeta}>
+              <Pill tone="yellow">体感 {state.weather.feelsLike}°C</Pill>
+              <Pill tone="sky">降雨 {state.weather.rainChance}%</Pill>
+              <Pill tone="mint">风力 {state.weather.windLevel}</Pill>
+            </View>
+          ) : null}
         </Card>
       </View>
 
       <View style={styles.statGrid}>
         <StatCard label="今日待办" value={`${todos.today.length}`} hint={`${todos.overdue.length} 条逾期`} tone="pink" onPress={() => goTo("work", "待办")} />
-        <StatCard label="今日摄入" value={`${calories} kcal`} hint="目标 1500 kcal" tone="yellow" onPress={() => goTo("life", "饮食")} />
-        <StatCard label="体重进度" value={`${weight.percent}%`} hint={`距离目标 ${weight.remaining.toFixed(1)} ${state.weightGoal.unit}`} tone="mint" onPress={() => goTo("life", "减肥")} />
-        <StatCard label="本月预计工时收入" value={money(shiftSummary.income)} hint={`${shiftSummary.hours.toFixed(1)} 小时`} tone="sky" onPress={() => goTo("work", "工时收入")} />
+        <StatCard label="今日摄入" value={`${calories} kcal`} hint={calories ? "来自今日饮食记录" : "今日暂无餐食"} tone="yellow" onPress={() => goTo("life", "饮食")} />
+        <StatCard
+          label="体重进度"
+          value={
+            weight.hasGoal && weight.hasRecords && weight.percent !== null
+              ? `${weight.percent}%`
+              : weight.hasRecords
+                ? "暂无目标"
+                : "--"
+          }
+          hint={
+            weight.hasGoal && weight.hasRecords && weight.remaining !== null
+              ? `距离目标 ${weight.remaining.toFixed(1)} ${state.weightGoal.unit}`
+              : hasWeightGoal(state.weightGoal)
+                ? "先记录体重"
+                : "尚未设置目标"
+          }
+          tone="mint"
+          onPress={() => goTo("life", "减肥")}
+        />
+        <StatCard
+          label="本月预计工时收入"
+          value={state.settings.defaultHourlyRate > 0 ? money(shiftSummary.income) : "--"}
+          hint={
+            state.settings.defaultHourlyRate > 0
+              ? `${shiftSummary.hours.toFixed(1)} 小时`
+              : "请先设置默认时薪"
+          }
+          tone="sky"
+          onPress={() => goTo("work", "工时收入")}
+        />
       </View>
 
       <View style={styles.twoCol}>
@@ -175,6 +213,9 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
             values={state.weightRecords.slice(-6).map((item) => item.weight)}
             labels={state.weightRecords.slice(-6).map((item) => item.recordDate.slice(5))}
           />
+          {!state.weightRecords.length ? (
+            <Text style={styles.emptyText}>还没有体重记录，新增后会在这里显示趋势。</Text>
+          ) : null}
         </Card>
 
         <Card style={styles.panel} tone="mint" onPress={() => goTo("settings", "提醒")} accessibilityLabel="查看提醒设置">
@@ -229,12 +270,16 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
       <View style={styles.twoCol}>
         <Card tone="mint" style={styles.panel} onPress={() => goTo("pets", "宠物档案")} accessibilityLabel="查看宠物记录">
           <SectionTitle title="宠物待办" subtitle="洗澡、驱虫、体重与开销" />
-          {state.pets.map((pet) => (
-            <View key={pet.id} style={styles.petLine}>
-              <PawPrint size={17} color={theme.color.roseText} />
-              <Text style={styles.rowText}>{pet.name} · {pet.breed} · {pet.neutered ? "已绝育" : "未绝育"}</Text>
-            </View>
-          ))}
+          {state.pets.length ? (
+            state.pets.map((pet) => (
+              <View key={pet.id} style={styles.petLine}>
+                <PawPrint size={17} color={theme.color.roseText} />
+                <Text style={styles.rowText}>{pet.name} · {pet.breed} · {pet.neutered ? "已绝育" : "未绝育"}</Text>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.emptyText}>还没有添加宠物。</Text>
+          )}
         </Card>
 
         <Card tone="plain" style={styles.panel} onPress={() => goTo("work", "每日资讯")} accessibilityLabel="查看每日资讯">
@@ -249,7 +294,7 @@ export const DashboardScreen = ({ reminders }: { reminders: ReminderInstance[] }
               </View>
             </View>
           ) : (
-            <Text style={styles.emptyText}>暂无资讯简报。以后接入真实来源前，可以先在工作记录里手动新增。</Text>
+            <Text style={styles.emptyText}>每日资讯服务暂未配置。</Text>
           )}
         </Card>
       </View>

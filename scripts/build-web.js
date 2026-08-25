@@ -142,7 +142,7 @@ if (result.status === 0) {
   html = html.replace('<html lang="en">', '<html lang="zh-CN">');
   html = html.replace(
     /<meta name="viewport"[^>]*>/,
-    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+    '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">'
   );
 
   const pwaHead = `
@@ -158,9 +158,17 @@ if (result.status === 0) {
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon.png">
     <style id="pwa-safe-area">
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        touch-action: manipulation;
+      }
       html, body, #root {
         min-height: 100%;
         background: #FFF8E6;
+      }
+      body {
+        touch-action: manipulation;
       }
       #root {
         box-sizing: border-box;
@@ -172,6 +180,17 @@ if (result.status === 0) {
       * {
         box-sizing: border-box;
         -webkit-tap-highlight-color: rgba(247, 175, 201, 0.22);
+      }
+      input, textarea, select {
+        font-size: 16px;
+      }
+      #workbench-sidebar {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 0 0 17% !important;
+        max-width: 76px !important;
+        min-width: 68px !important;
+        width: 17% !important;
       }
     </style>
   `;

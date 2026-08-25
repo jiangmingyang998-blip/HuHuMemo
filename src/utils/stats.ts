@@ -4,13 +4,18 @@ import {
   LedgerTransaction,
   SavingGoal,
   Shift,
-  Todo,
-  WeightGoal,
-  WeightRecord
+  Todo
 } from "@/types/models";
 import { isSameMonth, monthKey, todayISO } from "@/utils/date";
 
-const numberOrZero = (value: number | undefined) => Number.isFinite(value) ? Number(value) : 0;
+export {
+  type WeightProgressResult,
+  type WeightTrendStats,
+  weightProgress,
+  calculateWeightStreak as calculateStreak
+} from "@/utils/weight";
+
+const numberOrZero = (value: number | undefined) => (Number.isFinite(value) ? Number(value) : 0);
 
 export const percent = (value: number, total: number) => {
   if (!total || total <= 0) return 0;
@@ -18,32 +23,6 @@ export const percent = (value: number, total: number) => {
 };
 
 export const money = (value: number) => `¥${Number(value || 0).toFixed(0)}`;
-
-export const weightProgress = (goal: WeightGoal, records: WeightRecord[]) => {
-  const sorted = [...records].sort((a, b) => b.recordDate.localeCompare(a.recordDate));
-  const current = sorted[0]?.weight ?? goal.startWeight;
-  const totalLossTarget = goal.startWeight - goal.targetWeight;
-  const currentLoss = goal.startWeight - current;
-  return {
-    current,
-    remaining: Math.max(0, current - goal.targetWeight),
-    percent: totalLossTarget > 0 ? percent(currentLoss, totalLossTarget) : 0,
-    streak: calculateStreak(records.map((item) => item.recordDate))
-  };
-};
-
-export const calculateStreak = (dates: string[]) => {
-  const unique = [...new Set(dates)].sort((a, b) => b.localeCompare(a));
-  let cursor = dayjs(todayISO());
-  let streak = 0;
-  for (const date of unique) {
-    if (dayjs(date).isSame(cursor, "day")) {
-      streak += 1;
-      cursor = cursor.subtract(1, "day");
-    }
-  }
-  return streak;
-};
 
 export const mealCaloriesForDate = (records: { mealDate: string; calories: number }[], date = todayISO()) =>
   records.filter((item) => item.mealDate === date).reduce((sum, item) => sum + item.calories, 0);

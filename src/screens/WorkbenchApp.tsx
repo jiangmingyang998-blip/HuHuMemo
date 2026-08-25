@@ -1,18 +1,6 @@
-import React, { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, Pressable } from "react-native";
-import {
-  Bell,
-  BriefcaseBusiness,
-  HeartPulse,
-  LayoutDashboard,
-  Menu,
-  PawPrint,
-  Search,
-  Settings,
-  Sparkles,
-  WalletCards,
-  X
-} from "lucide-react-native";
+import React, { useEffect, useLayoutEffect } from "react";
+import { ScrollView, StyleSheet, Text, TextInput, View, Pressable } from "react-native";
+import { Bell, Search, Sparkles } from "lucide-react-native";
 import { DashboardScreen } from "@/screens/DashboardScreen";
 import { FinanceScreen } from "@/screens/FinanceScreen";
 import { LifeScreen } from "@/screens/LifeScreen";
@@ -20,50 +8,70 @@ import { PetsScreen } from "@/screens/PetsScreen";
 import { SettingsScreen } from "@/screens/SettingsScreen";
 import { SearchResultsScreen } from "@/screens/SearchResultsScreen";
 import { WorkScreen } from "@/screens/WorkScreen";
-import { theme, moduleAccents, softShadow } from "@/theme";
+import {
+  getPageMeta,
+  isPetDailyTab,
+  matchNavItem,
+  navGroups,
+  petDailyTabs,
+  settingsNavItem,
+  workbenchNavItems,
+  type WorkbenchNavItem
+} from "@/navigation/workbenchNav";
+import { theme } from "@/theme";
 import { ModuleId } from "@/types/models";
-import { friendlyDate } from "@/utils/date";
 import { generateReminders } from "@/services/reminders";
 import { registerPWA } from "@/services/pwa";
 import { useWorkbenchStore } from "@/store/useWorkbenchStore";
 
-const navItems: Array<{ id: ModuleId; label: string; subtitle: string; icon: React.ComponentType<any> }> = [
-  { id: "dashboard", label: "首页", subtitle: "今日总览", icon: LayoutDashboard },
-  { id: "life", label: "生活记录", subtitle: "健康与仪式感", icon: HeartPulse },
-  { id: "pets", label: "养宠记录", subtitle: "多宠物档案", icon: PawPrint },
-  { id: "finance", label: "经济记录", subtitle: "账本与预算", icon: WalletCards },
-  { id: "work", label: "工作记录", subtitle: "排班待办资讯", icon: BriefcaseBusiness },
-  { id: "settings", label: "设置", subtitle: "偏好与隐私", icon: Settings }
-];
-
-const moduleTitle: Record<ModuleId, string> = {
-  dashboard: "个人工作台",
-  life: "个人生活记录",
-  pets: "养宠记录",
-  finance: "经济记录",
-  work: "工作记录",
-  settings: "设置与数据隐私"
-};
+const NAV_ICON_SIZE = 17;
+const NAV_ICON_STROKE = 2;
+const SIDEBAR_MIN_WIDTH = 68;
+const SIDEBAR_MAX_WIDTH = 76;
+const CONTENT_PADDING = 10;
 
 export const WorkbenchApp = () => {
-  const { width } = useWindowDimensions();
-  const mobile = width < 760;
-  const compact = width < 1040 && !mobile;
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const selectedModule = useWorkbenchStore((state) => state.selectedModule);
   const setSelectedModule = useWorkbenchStore((state) => state.setSelectedModule);
   const searchQuery = useWorkbenchStore((state) => state.searchQuery);
   const setSearchQuery = useWorkbenchStore((state) => state.setSearchQuery);
+  const activeTabs = useWorkbenchStore((state) => state.activeTabs);
+  const setActiveTab = useWorkbenchStore((state) => state.setActiveTab);
   const state = useWorkbenchStore();
   const reminders = generateReminders(state);
+  const currentTab = activeTabs[selectedModule];
+  const activeNav = matchNavItem(selectedModule, currentTab);
+  const pageMeta = searchQuery.trim()
+    ? { title: "搜索", subtitle: `查找“${searchQuery.trim()}”相关记录`, icon: Search }
+    : getPageMeta(selectedModule, currentTab);
+  const PageIcon = pageMeta.icon;
+
+  useLayoutEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+    document.getElementById("workbench-sidebar-mq")?.remove();
+  }, []);
 
   useEffect(() => {
     registerPWA();
   }, []);
 
-  const selectModule = (moduleId: ModuleId) => {
+  const openModule = (moduleId: ModuleId, tab?: string) => {
+    if (tab) {
+      setActiveTab(moduleId, tab);
+    }
     setSelectedModule(moduleId);
-    setMobileMenuOpen(false);
+    setSearchQuery("");
+  };
+
+  const openNavItem = (item: WorkbenchNavItem) => {
+    if (item.id === "pet-daily") {
+      const nextTab = isPetDailyTab(activeTabs.pets) ? activeTabs.pets : petDailyTabs[0];
+      openModule("pets", nextTab);
+      return;
+    }
+    openModule(item.module, item.tab);
   };
 
   const renderScreen = () => {
@@ -89,438 +97,324 @@ export const WorkbenchApp = () => {
   };
 
   return (
-    <View style={[styles.root, mobile && styles.rootMobile]}>
-      {!mobile ? (
-      <View style={[styles.sidebar, compact && styles.sidebarCompact]}>
-        <View style={styles.logoBox}>
-          <View style={styles.logoMark}>
-            <Sparkles size={22} color={theme.color.roseText} />
-          </View>
-          {!compact ? (
-            <View>
-              <Text style={styles.logoTitle}>星星人工作台</Text>
-              <Text style={styles.logoSubtitle}>温柔记录每一天</Text>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.navList}>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = selectedModule === item.id;
-            return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                onPress={() => selectModule(item.id)}
-                style={[styles.navItem, active && styles.navItemActive, compact && styles.navItemCompact]}
-              >
-                <View style={[styles.navIcon, { backgroundColor: moduleAccents[item.id] }]}>
-                  <Icon size={19} color={theme.color.cocoa} />
-                </View>
-                {!compact ? (
-                  <View style={styles.navTextWrap}>
-                    <Text style={[styles.navText, active && styles.navTextActive]}>{item.label}</Text>
-                    <Text style={styles.navSubtext}>{item.subtitle}</Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-      ) : null}
-
-      <View style={[styles.main, mobile && styles.mainMobile]}>
-        <View style={[styles.topbar, mobile && styles.topbarMobile]}>
-          <View style={styles.topbarTitleRow}>
-            {mobile ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="打开导航菜单" onPress={() => setMobileMenuOpen(true)} style={styles.menuButton}>
-                <Menu size={21} color={theme.color.cocoa} />
-              </Pressable>
-            ) : null}
-            <View style={styles.titleTextWrap}>
-            <Text style={styles.pageTitle}>{moduleTitle[selectedModule]}</Text>
-            <Text style={styles.pageSubtitle} numberOfLines={mobile ? 1 : 2}>{friendlyDate()} · 奶黄、奶白和浅粉的小宇宙</Text>
-            </View>
-          </View>
-          <View style={[styles.topActions, mobile && styles.topActionsMobile]}>
-            <View style={[styles.searchBox, mobile && styles.searchBoxMobile]}>
-              <Search size={16} color={theme.color.cocoaSoft} />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="搜索记录、待办、账单"
-                placeholderTextColor={theme.color.cocoaSoft}
-                style={styles.searchInput}
-              />
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="查看提醒设置"
-              hitSlop={4}
-              onPress={() => {
-                state.setActiveTab("settings", "提醒");
-                setSelectedModule("settings");
-              }}
-              style={({ pressed }) => [styles.reminderBadge, pressed && styles.pressed]}
-            >
-              <Bell size={17} color={theme.color.roseText} />
-              <Text style={styles.reminderText}>{reminders.length}</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <ScrollView contentContainerStyle={[styles.content, mobile && styles.contentMobile]} showsVerticalScrollIndicator={false}>
-          {renderScreen()}
-        </ScrollView>
-      </View>
-
-      {mobile && mobileMenuOpen ? (
-        <View style={styles.drawerShade}>
-          <Pressable style={styles.drawerBackdrop} onPress={() => setMobileMenuOpen(false)} />
-          <View style={styles.drawer}>
-            <View style={styles.drawerHeader}>
-              <View style={styles.logoBox}>
-                <View style={styles.logoMark}>
-                  <Sparkles size={21} color={theme.color.roseText} />
-                </View>
-                <View>
-                  <Text style={styles.logoTitle}>星星人工作台</Text>
-                  <Text style={styles.logoSubtitle}>添加到主屏幕后像 App 一样打开</Text>
-                </View>
+    <View style={styles.page}>
+      <View style={styles.shell}>
+        <View nativeID="workbench-sidebar" style={styles.sidebar}>
+          <ScrollView style={styles.navScroll} contentContainerStyle={styles.navScrollContent} showsVerticalScrollIndicator={false}>
+            {navGroups.map((group) => (
+              <View key={group.id} style={styles.navGroup}>
+                <Text style={styles.navGroupLabel}>{group.label}</Text>
+                {workbenchNavItems
+                  .filter((item) => item.group === group.id)
+                  .map((item) => {
+                    const Icon = item.icon;
+                    const active = activeNav?.id === item.id;
+                    return (
+                      <Pressable
+                        key={item.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => openNavItem(item)}
+                        style={[styles.navItem, active && styles.navItemActive]}
+                      >
+                        <View style={[styles.navActiveBar, active && styles.navActiveBarOn]} />
+                        <Icon
+                          size={NAV_ICON_SIZE}
+                          color={active ? theme.color.roseText : theme.color.cocoaSoft}
+                          strokeWidth={NAV_ICON_STROKE}
+                        />
+                        <Text style={[styles.navText, active && styles.navTextActive]} numberOfLines={1}>
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="关闭导航菜单" onPress={() => setMobileMenuOpen(false)} style={styles.menuButton}>
-                <X size={20} color={theme.color.cocoa} />
-              </Pressable>
-            </View>
-            <View style={styles.navList}>
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = selectedModule === item.id;
-                return (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="button"
-                    onPress={() => selectModule(item.id)}
-                    style={[styles.navItem, active && styles.navItemActive]}
-                  >
-                    <View style={[styles.navIcon, { backgroundColor: moduleAccents[item.id] }]}>
-                      <Icon size={19} color={theme.color.cocoa} />
-                    </View>
-                    <View style={styles.navTextWrap}>
-                      <Text style={[styles.navText, active && styles.navTextActive]}>{item.label}</Text>
-                      <Text style={styles.navSubtext}>{item.subtitle}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
+            ))}
+          </ScrollView>
+
+          <View style={styles.sidebarFooter}>
+            {(() => {
+              const Icon = settingsNavItem.icon;
+              const active = selectedModule === "settings";
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => openModule("settings")}
+                  style={[styles.navItem, active && styles.navItemActive]}
+                >
+                  <View style={[styles.navActiveBar, active && styles.navActiveBarOn]} />
+                  <Icon
+                    size={NAV_ICON_SIZE}
+                    color={active ? theme.color.roseText : theme.color.cocoaSoft}
+                    strokeWidth={NAV_ICON_STROKE}
+                  />
+                  <Text style={[styles.navText, active && styles.navTextActive]}>设置</Text>
+                </Pressable>
+              );
+            })()}
+          </View>
+
+          <View pointerEvents="none" style={styles.sidebarDecor}>
+            <Sparkles size={12} color="rgba(247, 175, 201, 0.35)" strokeWidth={2} />
+            <Sparkles size={9} color="rgba(246, 201, 109, 0.28)" strokeWidth={2} />
           </View>
         </View>
-      ) : null}
 
-      {mobile ? (
-        <View style={styles.mobileNav}>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = selectedModule === item.id;
-            return (
+        <View style={styles.main}>
+          <View style={styles.topbar}>
+            <View style={styles.topbarTitleRow}>
+              <View style={styles.pageIconWrap}>
+                <PageIcon size={18} color={theme.color.roseText} />
+              </View>
+              <View style={styles.titleTextWrap}>
+                <Text style={styles.pageTitle} numberOfLines={1}>{pageMeta.title}</Text>
+                <Text style={styles.pageSubtitle} numberOfLines={2}>{pageMeta.subtitle}</Text>
+              </View>
+            </View>
+            <View style={styles.topActions}>
+              <View style={styles.searchBox}>
+                <Search size={16} color={theme.color.cocoaSoft} />
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="搜索记录、待办、账单"
+                  placeholderTextColor={theme.color.cocoaSoft}
+                  style={styles.searchInput}
+                />
+              </View>
               <Pressable
-                key={item.id}
                 accessibilityRole="button"
-                onPress={() => selectModule(item.id)}
-                style={[styles.mobileNavItem, active && styles.mobileNavItemActive]}
+                accessibilityLabel="查看提醒设置"
+                hitSlop={4}
+                onPress={() => {
+                  state.setActiveTab("settings", "提醒");
+                  setSelectedModule("settings");
+                  setSearchQuery("");
+                }}
+                style={({ pressed }) => [styles.reminderBadge, pressed && styles.pressed]}
               >
-                <Icon size={19} color={active ? theme.color.roseText : theme.color.cocoaSoft} />
-                <Text style={[styles.mobileNavText, active && styles.mobileNavTextActive]} numberOfLines={1}>
-                  {item.label}
-                </Text>
+                <Bell size={17} color={theme.color.roseText} />
+                {reminders.length ? <Text style={styles.reminderText}>{reminders.length}</Text> : null}
               </Pressable>
-            );
-          })}
+            </View>
+          </View>
+
+          <ScrollView style={styles.mainScroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+            {renderScreen()}
+          </ScrollView>
         </View>
-      ) : null}
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  root: {
+  page: {
     backgroundColor: theme.color.cream,
     flex: 1,
-    flexDirection: "row"
+    width: "100%"
   },
-  rootMobile: {
-    flexDirection: "column"
+  shell: {
+    flex: 1,
+    flexDirection: "row",
+    minHeight: 0,
+    width: "100%"
   },
   sidebar: {
-    backgroundColor: "rgba(255, 254, 250, 0.9)",
-    borderRightColor: theme.color.line,
-    borderRightWidth: 1,
-    gap: theme.spacing.xl,
-    padding: theme.spacing.lg,
-    width: 260
+    backgroundColor: "rgba(255, 248, 230, 0.42)",
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 0,
+    flexShrink: 0,
+    gap: 2,
+    maxWidth: SIDEBAR_MAX_WIDTH,
+    minHeight: 0,
+    minWidth: SIDEBAR_MIN_WIDTH,
+    paddingBottom: 4,
+    paddingHorizontal: 2,
+    paddingTop: 6,
+    width: "17%"
   },
-  sidebarCompact: {
-    alignItems: "center",
-    paddingHorizontal: 10,
-    width: 76
+  navScroll: {
+    flex: 1,
+    minHeight: 0
   },
-  logoBox: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: theme.spacing.md
+  navScrollContent: {
+    gap: 0,
+    paddingBottom: 4,
+    paddingTop: 0
   },
-  logoMark: {
-    alignItems: "center",
-    backgroundColor: theme.color.blush,
-    borderColor: theme.color.blushDeep,
-    borderRadius: 18,
-    borderWidth: 1,
-    height: 46,
-    justifyContent: "center",
-    width: 46,
-    ...softShadow
+  navGroup: {
+    gap: 0,
+    marginBottom: 8,
+    paddingTop: 0
   },
-  logoTitle: {
-    color: theme.color.cocoa,
-    fontSize: 18,
-    fontWeight: "900"
-  },
-  logoSubtitle: {
+  navGroupLabel: {
     color: theme.color.cocoaSoft,
-    fontSize: theme.text.small,
-    marginTop: 2
-  },
-  navList: {
-    gap: theme.spacing.sm
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.3,
+    marginBottom: 3,
+    opacity: 0.72,
+    paddingHorizontal: 3
   },
   navItem: {
     alignItems: "center",
-    borderColor: "transparent",
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
+    borderRadius: 8,
     flexDirection: "row",
-    gap: theme.spacing.md,
-    padding: theme.spacing.sm
+    gap: 4,
+    marginHorizontal: 1,
+    minHeight: 42,
+    overflow: "hidden",
+    paddingHorizontal: 3,
+    paddingVertical: 9,
+    position: "relative"
   },
   navItemActive: {
-    backgroundColor: theme.color.cream,
-    borderColor: theme.color.creamDeep
+    backgroundColor: "rgba(255, 216, 231, 0.32)"
   },
-  navItemCompact: {
-    justifyContent: "center",
-    paddingHorizontal: 6
+  navActiveBar: {
+    backgroundColor: "transparent",
+    borderRadius: 0,
+    bottom: 8,
+    left: 0,
+    position: "absolute",
+    top: 8,
+    width: 3
   },
-  navIcon: {
-    alignItems: "center",
-    borderRadius: 14,
-    height: 38,
-    justifyContent: "center",
-    width: 38
-  },
-  navTextWrap: {
-    flex: 1
+  navActiveBarOn: {
+    backgroundColor: theme.color.blushDeep
   },
   navText: {
     color: theme.color.cocoa,
-    fontSize: theme.text.body,
-    fontWeight: "800"
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "700"
   },
   navTextActive: {
-    color: theme.color.roseText
+    color: theme.color.roseText,
+    fontWeight: "900"
   },
-  navSubtext: {
-    color: theme.color.cocoaSoft,
-    fontSize: theme.text.tiny,
-    marginTop: 2
+  sidebarFooter: {
+    borderTopColor: "rgba(242, 221, 198, 0.45)",
+    borderTopWidth: 1,
+    paddingTop: 4
+  },
+  sidebarDecor: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "center",
+    opacity: 0.45,
+    paddingBottom: 2,
+    paddingTop: 2
   },
   main: {
+    backgroundColor: theme.color.cream,
     flex: 1,
+    minHeight: 0,
     minWidth: 0
   },
-  mainMobile: {
-    width: "100%"
+  mainScroll: {
+    flex: 1
   },
   topbar: {
     alignItems: "center",
-    backgroundColor: "rgba(255, 248, 230, 0.9)",
-    borderBottomColor: theme.color.line,
+    backgroundColor: "rgba(255, 248, 230, 0.88)",
+    borderBottomColor: "rgba(242, 221, 198, 0.55)",
     borderBottomWidth: 1,
     flexDirection: "row",
-    gap: theme.spacing.lg,
+    flexWrap: "wrap",
+    gap: 8,
     justifyContent: "space-between",
-    paddingHorizontal: theme.spacing.xl,
-    paddingVertical: theme.spacing.lg
-  },
-  topbarMobile: {
-    alignItems: "stretch",
-    flexDirection: "column",
-    gap: theme.spacing.md,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.md
+    paddingHorizontal: CONTENT_PADDING,
+    paddingVertical: 8
   },
   topbarTitleRow: {
     alignItems: "center",
     flexDirection: "row",
-    flex: 1,
-    gap: theme.spacing.sm,
-    minWidth: 0
+    flexGrow: 1,
+    flexShrink: 1,
+    gap: 8,
+    minWidth: 120
+  },
+  pageIconWrap: {
+    alignItems: "center",
+    backgroundColor: theme.color.blush,
+    borderColor: theme.color.blushDeep,
+    borderRadius: 10,
+    borderWidth: 1,
+    height: 32,
+    justifyContent: "center",
+    width: 32
   },
   titleTextWrap: {
     flex: 1,
     minWidth: 0
   },
-  menuButton: {
-    alignItems: "center",
-    backgroundColor: theme.color.white,
-    borderColor: theme.color.line,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    height: 44,
-    justifyContent: "center",
-    width: 44
-  },
   pageTitle: {
     color: theme.color.cocoa,
-    fontSize: theme.text.display,
+    fontSize: 19,
     fontWeight: "900"
   },
   pageSubtitle: {
     color: theme.color.roseText,
-    fontSize: theme.text.small,
-    marginTop: 4
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 1
   },
   topActions: {
     alignItems: "center",
     flexDirection: "row",
-    gap: theme.spacing.sm
-  },
-  topActionsMobile: {
-    alignItems: "stretch",
-    width: "100%"
+    flexGrow: 1,
+    flexShrink: 1,
+    gap: 8,
+    minWidth: 120
   },
   searchBox: {
     alignItems: "center",
     backgroundColor: theme.color.white,
     borderColor: theme.color.line,
-    borderRadius: theme.radius.lg,
+    borderRadius: theme.radius.md,
     borderWidth: 1,
-    flexDirection: "row",
-    gap: 8,
-    minWidth: 230,
-    paddingHorizontal: 12,
-    paddingVertical: 8
-  },
-  searchBoxMobile: {
     flex: 1,
-    minWidth: 0
+    flexDirection: "row",
+    gap: 6,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 6
   },
   searchInput: {
     color: theme.color.cocoa,
     flex: 1,
-    fontSize: theme.text.body,
-    minWidth: 110
+    fontSize: 16,
+    minWidth: 80
   },
   reminderBadge: {
     alignItems: "center",
     backgroundColor: theme.color.blush,
     borderColor: theme.color.blushDeep,
-    borderRadius: theme.radius.lg,
+    borderRadius: theme.radius.md,
     borderWidth: 1,
     flexDirection: "row",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 10
+    flexShrink: 0,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    width: 52
   },
   reminderText: {
     color: theme.color.roseText,
     fontWeight: "900"
   },
   content: {
-    padding: theme.spacing.xl,
-    paddingBottom: 48
-  },
-  contentMobile: {
-    padding: theme.spacing.md,
-    paddingBottom: 112
-  },
-  drawerShade: {
-    bottom: 0,
-    left: 0,
-    position: "absolute",
-    right: 0,
-    top: 0,
-    zIndex: 20
-  },
-  drawerBackdrop: {
-    backgroundColor: "rgba(91,70,54,0.22)",
-    bottom: 0,
-    left: 0,
-    position: "absolute",
-    right: 0,
-    top: 0
-  },
-  drawer: {
-    backgroundColor: theme.color.white,
-    borderRightColor: theme.color.line,
-    borderRightWidth: 1,
-    bottom: 0,
-    gap: theme.spacing.lg,
-    left: 0,
-    maxWidth: 340,
-    padding: theme.spacing.lg,
-    position: "absolute",
-    top: 0,
-    width: "86%"
-  },
-  drawerHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: theme.spacing.md
-  },
-  mobileNav: {
-    alignItems: "center",
-    backgroundColor: "rgba(255, 254, 250, 0.96)",
-    borderTopColor: theme.color.line,
-    borderTopWidth: 1,
-    bottom: 0,
-    flexDirection: "row",
-    gap: 4,
-    justifyContent: "space-around",
-    left: 0,
-    paddingBottom: 10,
-    paddingHorizontal: 6,
-    paddingTop: 8,
-    position: "absolute",
-    right: 0,
-    zIndex: 10
-  },
-  mobileNavItem: {
-    alignItems: "center",
-    borderRadius: theme.radius.md,
-    flex: 1,
-    gap: 3,
-    justifyContent: "center",
-    minHeight: 58,
-    paddingHorizontal: 2
-  },
-  mobileNavItemActive: {
-    backgroundColor: theme.color.cream
-  },
-  mobileNavText: {
-    color: theme.color.cocoaSoft,
-    fontSize: 10,
-    fontWeight: "800",
-    maxWidth: 54
+    padding: CONTENT_PADDING,
+    paddingBottom: 28
   },
   pressed: {
     opacity: 0.78,
     transform: [{ scale: 0.99 }]
-  },
-  mobileNavTextActive: {
-    color: theme.color.roseText
   }
 });

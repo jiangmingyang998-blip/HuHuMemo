@@ -4,7 +4,7 @@ import { WorkbenchData } from "@/types/models";
 const today = todayISO();
 const currentMonth = monthKey(today);
 
-export const initialWorkbenchData: WorkbenchData = {
+export const demoWorkbenchData: WorkbenchData = {
   weightGoal: {
     startWeight: 68,
     targetWeight: 58,
@@ -342,6 +342,10 @@ export const initialWorkbenchData: WorkbenchData = {
     rainChance: 35,
     windLevel: "2级",
     outfitSuggestion: "浅色短袖、薄防晒衫、舒适运动鞋，午后记得补防晒。",
-    updatedAt: `${today} 08:10`
+    updatedAt: `${today} 08:10`,
+    configured: true
   }
 };
+
+/** @deprecated Use demoWorkbenchData */
+export const initialWorkbenchData = demoWorkbenchData;

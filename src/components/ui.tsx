@@ -1,5 +1,6 @@
 import React, { ReactNode, useMemo, useState } from "react";
 import {
+  Modal,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -185,13 +186,13 @@ export const SegmentedControl = ({
   </View>
 );
 
-export const MiniBarChart = ({ values, labels }: { values: number[]; labels?: string[] }) => {
+export const MiniBarChart = ({ values, labels, compact = false }: { values: number[]; labels?: string[]; compact?: boolean }) => {
   const max = Math.max(1, ...values);
   return (
-    <View style={styles.chartWrap}>
+    <View style={[styles.chartWrap, compact && styles.chartWrapCompact]}>
       {values.map((value, index) => (
         <View key={`${value}-${index}`} style={styles.chartItem}>
-          <View style={styles.chartColumnTrack}>
+          <View style={[styles.chartColumnTrack, compact && styles.chartColumnTrackCompact]}>
             <View style={[styles.chartColumn, { height: `${Math.max(8, (value / max) * 100)}%` }]} />
           </View>
           {labels?.[index] ? <Text style={styles.chartLabel}>{labels[index]}</Text> : null}
@@ -207,6 +208,102 @@ export const EmptyState = ({ title, description }: { title: string; description?
     <Text style={styles.emptyTitle}>{title}</Text>
     {description ? <Text style={styles.emptyDescription}>{description}</Text> : null}
   </Card>
+);
+
+type FormValues = Record<string, string | boolean>;
+
+export type { FormValues };
+
+export const ModuleFormModal = ({
+  visible,
+  title,
+  subtitle,
+  fields,
+  values,
+  onChange,
+  onClose,
+  onSubmit,
+  submitLabel = "保存",
+  error,
+  saving = false
+}: {
+  visible: boolean;
+  title: string;
+  subtitle?: string;
+  fields: FieldConfig[];
+  values: FormValues;
+  onChange: (values: FormValues) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+  submitLabel?: string;
+  error?: string;
+  saving?: boolean;
+}) => (
+  <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <View style={styles.modalOverlay}>
+      <Pressable accessibilityRole="button" accessibilityLabel="关闭" style={styles.modalBackdrop} onPress={onClose} />
+      <View style={styles.modalCard}>
+        <View style={styles.modalHeader}>
+          <Text style={styles.modalTitle}>{title}</Text>
+          {subtitle ? <Text style={styles.modalSubtitle}>{subtitle}</Text> : null}
+        </View>
+        {error ? <Text style={styles.modalError}>{error}</Text> : null}
+        <View style={styles.fieldGrid}>
+          {fields.map((field) => (
+            <FormField
+              key={field.name}
+              field={field}
+              value={values[field.name] ?? ""}
+              onChange={(value) => onChange({ ...values, [field.name]: value })}
+            />
+          ))}
+        </View>
+        <View style={styles.formActions}>
+          <SoftButton label="取消" onPress={onClose} variant="ghost" disabled={saving} />
+          <SoftButton
+            label={saving ? "保存中…" : submitLabel}
+            icon={saving ? undefined : <Check size={15} color={theme.color.cocoa} />}
+            onPress={onSubmit}
+            disabled={saving}
+          />
+        </View>
+      </View>
+    </View>
+  </Modal>
+);
+
+export const ConfirmModal = ({
+  visible,
+  title,
+  message,
+  confirmLabel = "确定",
+  onClose,
+  onConfirm,
+  saving = false
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  onClose: () => void;
+  onConfirm: () => void;
+  saving?: boolean;
+}) => (
+  <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <View style={styles.modalOverlay}>
+      <Pressable accessibilityRole="button" accessibilityLabel="关闭" style={styles.modalBackdrop} onPress={onClose} />
+      <View style={styles.modalCard}>
+        <View style={styles.modalHeader}>
+          <Text style={styles.modalTitle}>{title}</Text>
+          <Text style={styles.modalSubtitle}>{message}</Text>
+        </View>
+        <View style={styles.formActions}>
+          <SoftButton label="取消" onPress={onClose} variant="ghost" disabled={saving} />
+          <SoftButton label={saving ? "处理中…" : confirmLabel} onPress={onConfirm} variant="danger" disabled={saving} />
+        </View>
+      </View>
+    </View>
+  </Modal>
 );
 
 export const SwitchRow = ({
@@ -233,8 +330,6 @@ export const SwitchRow = ({
     />
   </View>
 );
-
-type FormValues = Record<string, string | boolean>;
 
 export interface FieldConfig {
   name: string;
@@ -481,7 +576,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 12,
     top: 10,
-    opacity: 0.55
+    opacity: 0.34
   },
   clickableCard: {
     cursor: "pointer" as never
@@ -687,6 +782,9 @@ const styles = StyleSheet.create({
     height: 140,
     width: "100%"
   },
+  chartWrapCompact: {
+    height: 96
+  },
   chartItem: {
     alignItems: "center",
     flex: 1,
@@ -700,6 +798,9 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     overflow: "hidden",
     width: "100%"
+  },
+  chartColumnTrackCompact: {
+    height: 72
   },
   chartColumn: {
     backgroundColor: theme.color.blushDeep,
@@ -785,7 +886,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.md,
     borderWidth: 1,
     color: theme.color.cocoa,
-    fontSize: theme.text.body,
+    fontSize: 16,
     minHeight: 40,
     paddingHorizontal: 12,
     paddingVertical: 8
@@ -892,5 +993,46 @@ const styles = StyleSheet.create({
     height: 44,
     justifyContent: "center",
     width: 44
+  },
+  modalOverlay: {
+    alignItems: "center",
+    backgroundColor: "rgba(70, 45, 35, 0.38)",
+    flex: 1,
+    justifyContent: "center",
+    padding: 16
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject
+  },
+  modalCard: {
+    backgroundColor: theme.color.white,
+    borderColor: theme.color.line,
+    borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    gap: theme.spacing.md,
+    maxHeight: "88%",
+    maxWidth: 520,
+    padding: theme.spacing.lg,
+    width: "100%",
+    ...softShadow
+  },
+  modalHeader: {
+    gap: 4
+  },
+  modalTitle: {
+    color: theme.color.cocoa,
+    fontSize: theme.text.title,
+    fontWeight: "900"
+  },
+  modalSubtitle: {
+    color: theme.color.cocoaSoft,
+    fontSize: theme.text.small,
+    lineHeight: 20
+  },
+  modalError: {
+    color: theme.color.danger,
+    fontSize: theme.text.small,
+    fontWeight: "700",
+    lineHeight: 20
   }
 });

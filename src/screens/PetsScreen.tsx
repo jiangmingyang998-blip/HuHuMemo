@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Bath, HeartPulse, PawPrint, ShieldPlus } from "lucide-react-native";
 import {
   Card,
+  EmptyState,
   MiniBarChart,
   Pill,
   RecordSection,
@@ -11,25 +12,27 @@ import {
   SegmentedControl,
   StatCard
 } from "@/components/ui";
+import { petDailyTabs } from "@/navigation/workbenchNav";
 import { useWorkbenchStore } from "@/store/useWorkbenchStore";
 import { theme } from "@/theme";
 import { Pet, PetBathRecord, PetDewormRecord, PetExpense, PetWeightRecord } from "@/types/models";
 import { daysUntil, todayISO } from "@/utils/date";
 import { money } from "@/utils/stats";
 
-const tabs = ["宠物档案", "开销", "体重", "洗澡", "驱虫"];
-
 export const PetsScreen = () => {
   const state = useWorkbenchStore();
-  const activeTab = state.activeTabs.pets ?? tabs[0];
+  const activeTab = state.activeTabs.pets ?? petDailyTabs[0];
   const setActiveTab = state.setActiveTab;
   const monthExpense = state.petExpenses.reduce((sum, item) => sum + item.amount, 0);
   const dueBaths = state.petBathRecords.filter((item) => daysUntil(item.nextReminderDate) <= 3).length;
   const dueDeworms = state.petDewormRecords.filter((item) => daysUntil(item.nextReminderDate) <= 5).length;
+  const showDailyTabs = petDailyTabs.includes(activeTab);
 
   return (
     <ScreenScroll>
-      <SegmentedControl options={tabs} value={activeTab} onChange={(value) => setActiveTab("pets", value)} />
+      {showDailyTabs ? (
+        <SegmentedControl options={petDailyTabs} value={activeTab} onChange={(value) => setActiveTab("pets", value)} />
+      ) : null}
       <View style={styles.statGrid}>
         <StatCard label="宠物数量" value={`${state.pets.length}`} hint="多宠物独立档案" tone="mint" />
         <StatCard label="本期养宠开销" value={money(monthExpense)} hint="按宠物/分类/月统计" tone="yellow" />
@@ -50,6 +53,9 @@ const PetProfilesPanel = () => {
 
   return (
     <>
+      {!state.pets.length ? (
+        <EmptyState title="还没有添加宠物" description="在下方添加宠物档案，所有宠物数据都在 Pet 模块内管理。" />
+      ) : (
       <View style={styles.petGrid}>
         {state.pets.map((pet) => (
           <Card key={pet.id} tone="mint" style={styles.petCard}>
@@ -71,6 +77,7 @@ const PetProfilesPanel = () => {
           </Card>
         ))}
       </View>
+      )}
       <RecordSection<Pet>
         title="宠物档案"
         description="姓名、头像、类型、品种、生日、到家日与备注"

@@ -1,6 +1,5 @@
 import * as Linking from "expo-linking";
 import { NewsBrief, WeatherSnapshot } from "@/types/models";
-import { initialWorkbenchData } from "@/data/mockData";
 
 export const sourceWhitelist = [
   "https://www.gov.cn/",
@@ -17,18 +16,33 @@ export interface NewsClient {
   getDailyBriefs(): Promise<NewsBrief[]>;
 }
 
-export const mockWeatherClient: WeatherClient = {
+/** Dev-only mock. Production must use a real client or show NOT CONFIGURED. */
+export const createMockWeatherClient = (snapshot: WeatherSnapshot): WeatherClient => ({
   async getTodayWeather(city) {
     return {
-      ...initialWorkbenchData.weather,
-      city
+      ...snapshot,
+      city,
+      configured: true
     };
+  }
+});
+
+/** Dev-only mock. Production must use a real client or show NOT CONFIGURED. */
+export const createMockNewsClient = (briefs: NewsBrief[]): NewsClient => ({
+  async getDailyBriefs() {
+    return briefs;
+  }
+});
+
+export const unconfiguredWeatherClient: WeatherClient = {
+  async getTodayWeather() {
+    throw new Error("WEATHER_NOT_CONFIGURED");
   }
 };
 
-export const mockNewsClient: NewsClient = {
+export const unconfiguredNewsClient: NewsClient = {
   async getDailyBriefs() {
-    return initialWorkbenchData.newsBriefs;
+    throw new Error("NEWS_NOT_CONFIGURED");
   }
 };
 

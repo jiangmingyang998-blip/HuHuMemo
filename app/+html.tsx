@@ -9,7 +9,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta
           name="viewport"
-          content="width=device-width, initial-scale=1, viewport-fit=cover"
+          content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover"
         />
         <title>个人工作台</title>
         <meta
@@ -30,6 +30,11 @@ export default function Root({ children }: PropsWithChildren) {
         <style
           dangerouslySetInnerHTML={{
             __html: `
+              html {
+                -webkit-text-size-adjust: 100%;
+                text-size-adjust: 100%;
+                touch-action: manipulation;
+              }
               html, body, #root {
                 height: 100%;
                 min-height: 100%;
@@ -41,6 +46,7 @@ export default function Root({ children }: PropsWithChildren) {
                 overscroll-behavior: none;
                 -webkit-font-smoothing: antialiased;
                 text-rendering: optimizeLegibility;
+                touch-action: manipulation;
               }
               #root {
                 box-sizing: border-box;
@@ -54,8 +60,19 @@ export default function Root({ children }: PropsWithChildren) {
                 box-sizing: border-box;
                 -webkit-tap-highlight-color: rgba(247, 175, 201, 0.22);
               }
-              input, textarea, button {
+              input, textarea, select, button {
                 font: inherit;
+              }
+              input, textarea, select {
+                font-size: 16px;
+              }
+              #workbench-sidebar {
+                display: flex !important;
+                flex-direction: column !important;
+                flex: 0 0 17%;
+                max-width: 76px;
+                min-width: 68px;
+                width: 17%;
               }
             `
           }}

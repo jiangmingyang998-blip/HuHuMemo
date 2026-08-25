@@ -1,18 +1,20 @@
-import React from "react";
+import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ExternalLink, LockKeyhole, ShieldCheck } from "lucide-react-native";
 import {
   Card,
+  EmptyState,
   MiniBarChart,
+  ModuleFormModal,
   Pill,
   ProgressBar,
   RecordSection,
   ScreenScroll,
   SectionTitle,
-  SegmentedControl,
   SoftButton,
   StatCard
 } from "@/components/ui";
+import { WeightPanel } from "@/components/weight/WeightPanel";
 import { openBilibili } from "@/services/externalAdapters";
 import { useWorkbenchStore } from "@/store/useWorkbenchStore";
 import { theme } from "@/theme";
@@ -22,99 +24,70 @@ import {
   OutfitRecord,
   PeriodRecord,
   SexRecord,
-  TrainingRecord,
-  WeightRecord
+  TrainingRecord
 } from "@/types/models";
 import { daysUntil, todayISO } from "@/utils/date";
-import { mealCaloriesForDate, weightProgress } from "@/utils/stats";
-
-const tabs = ["减肥", "饮食", "健身", "经期", "纪念日", "穿搭"];
+import { isWeatherConfigured } from "@/utils/dataState";
+import { mealCaloriesForDate } from "@/utils/stats";
+import { formatWeightValue, weightProgress } from "@/utils/weight";
 
 export const LifeScreen = () => {
   const state = useWorkbenchStore();
-  const activeTab = state.activeTabs.life ?? tabs[0];
-  const setActiveTab = state.setActiveTab;
+  const activeTab = state.activeTabs.life ?? "减肥";
   const today = todayISO();
 
   return (
     <ScreenScroll>
-      <SegmentedControl options={tabs} value={activeTab} onChange={(value) => setActiveTab("life", value)} />
       {activeTab === "减肥" ? <WeightPanel /> : null}
       {activeTab === "饮食" ? <MealsPanel /> : null}
       {activeTab === "健身" ? <TrainingPanel /> : null}
       {activeTab === "经期" ? <PrivateHealthPanel /> : null}
       {activeTab === "纪念日" ? <AnniversaryPanel /> : null}
       {activeTab === "穿搭" ? <OutfitPanel /> : null}
+      {activeTab === "减肥" ? null : (
       <Card tone="pink">
         <SectionTitle title="今日生活小结" subtitle="首页也会自动聚合这些状态" />
         <View style={styles.summaryGrid}>
-          <Pill tone="yellow">体重 {weightProgress(state.weightGoal, state.weightRecords).current} {state.weightGoal.unit}</Pill>
+          <Pill tone="yellow">
+            体重{" "}
+            {weightProgress(state.weightGoal, state.weightRecords).hasRecords
+              ? `${formatWeightValue(weightProgress(state.weightGoal, state.weightRecords).current!)} ${state.weightGoal.unit}`
+              : "暂无记录"}
+          </Pill>
           <Pill tone="pink">热量 {mealCaloriesForDate(state.mealRecords, today)} kcal</Pill>
           <Pill tone="mint">训练 {state.trainingRecords.find((item) => item.trainingDate === today)?.completed ? "已完成" : "待打卡"}</Pill>
-          <Pill tone="sky">穿搭 {state.weather.temperature}°C</Pill>
+          <Pill tone="sky">
+            穿搭{" "}
+            {isWeatherConfigured(state.weather) ? `${state.weather.temperature}°C` : "天气未配置"}
+          </Pill>
         </View>
       </Card>
+      )}
     </ScreenScroll>
-  );
-};
-
-const WeightPanel = () => {
-  const state = useWorkbenchStore();
-  const progress = weightProgress(state.weightGoal, state.weightRecords);
-  const sorted = [...state.weightRecords].sort((a, b) => a.recordDate.localeCompare(b.recordDate));
-
-  return (
-    <>
-      <View style={styles.statGrid}>
-        <StatCard label="当前体重" value={`${progress.current} ${state.weightGoal.unit}`} hint={`连续打卡 ${progress.streak} 天`} tone="pink" />
-        <StatCard label="目标进度" value={`${progress.percent}%`} hint={`还差 ${progress.remaining.toFixed(1)} ${state.weightGoal.unit}`} tone="mint" />
-        <StatCard label="阶段目标" value={`${state.weightGoal.startWeight} → ${state.weightGoal.targetWeight}`} hint="目标配置已独立建模" tone="yellow" />
-      </View>
-      <Card>
-        <SectionTitle title="体重趋势" subtitle="轻量图表组件，后续可替换为成熟图表库" />
-        <MiniBarChart values={sorted.map((item) => item.weight)} labels={sorted.map((item) => item.recordDate.slice(5))} />
-      </Card>
-      <RecordSection<WeightRecord>
-        title="体重记录"
-        description="每日体重打卡、备注和阶段成果"
-        collectionKey="weightRecords"
-        records={state.weightRecords}
-        fields={[
-          { name: "recordDate", label: "日期", type: "date", placeholder: "YYYY-MM-DD" },
-          { name: "weight", label: "体重", type: "number" },
-          { name: "note", label: "备注", type: "multiline" }
-        ]}
-        getInitialValues={() => ({ recordDate: todayISO(), weight: "", note: "" })}
-        toFormValues={(record) => ({ recordDate: record.recordDate, weight: String(record.weight), note: record.note ?? "" })}
-        buildRecord={(values) => ({
-          recordDate: String(values.recordDate),
-          weight: Number(values.weight),
-          note: String(values.note ?? "")
-        })}
-        getTitle={(record) => `${record.weight} ${state.weightGoal.unit}`}
-        getSubtitle={(record) => record.recordDate}
-        getMeta={(record) => record.note ?? ""}
-      />
-    </>
   );
 };
 
 const MealsPanel = () => {
   const state = useWorkbenchStore();
   const todayCalories = mealCaloriesForDate(state.mealRecords, todayISO());
-  const target = 1500;
+  const todayMeals = state.mealRecords.filter((item) => item.mealDate === todayISO()).length;
 
   return (
     <>
       <View style={styles.statGrid}>
-        <StatCard label="今日摄入" value={`${todayCalories} kcal`} hint={`剩余 ${Math.max(0, target - todayCalories)} kcal`} tone="yellow" />
-        <StatCard label="今日餐数" value={`${state.mealRecords.filter((item) => item.mealDate === todayISO()).length}`} hint="早餐/午餐/晚餐/加餐" tone="pink" />
-        <StatCard label="目标状态" value={todayCalories > target ? "超出" : "良好"} hint="可继续接常用食物模板" tone="mint" />
+        <StatCard label="今日摄入" value={`${todayCalories} kcal`} hint={todayMeals ? `已记录 ${todayMeals} 餐` : "今日暂无餐食"} tone="yellow" />
+        <StatCard label="今日餐数" value={`${todayMeals}`} hint="早餐/午餐/晚餐/加餐" tone="pink" />
+        <StatCard label="记录总数" value={`${state.mealRecords.length}`} hint="全部饮食记录" tone="mint" />
       </View>
-      <Card>
-        <SectionTitle title="热量进度" subtitle="日目标摄入 1500 kcal" />
-        <ProgressBar value={(todayCalories / target) * 100} tone={todayCalories > target ? "pink" : "yellow"} />
-      </Card>
+      {todayMeals ? (
+        <Card>
+          <SectionTitle title="今日热量" subtitle="来自真实饮食记录" />
+          <ProgressBar value={100} tone="yellow" />
+          <Text style={styles.outfitText}>今日已摄入 {todayCalories} kcal</Text>
+        </Card>
+      ) : (
+        <EmptyState title="还没有饮食记录" description="记一笔后，这里会汇总今日热量。" />
+      )}
       <RecordSection<MealRecord>
         title="饮食记录"
         description="记录餐别、食物、份量和热量"
@@ -159,6 +132,9 @@ const TrainingPanel = () => {
 
   return (
     <>
+      {!state.trainingRecords.length ? (
+        <EmptyState title="还没有训练计划" description="在下方新增训练记录，或创建本周训练安排。" />
+      ) : null}
       <View style={styles.statGrid}>
         <StatCard label="训练记录" value={`${state.trainingRecords.length}`} hint="支持每周计划扩展" tone="mint" />
         <StatCard label="已完成" value={`${completed}`} hint="可按部位查看合集" tone="pink" />
@@ -308,6 +284,9 @@ const AnniversaryPanel = () => {
 
   return (
     <>
+      {!state.anniversaries.length ? (
+        <EmptyState title="还没有纪念日" description="在下方添加纪念日，正数日和倒数日都会在这里计算。" />
+      ) : null}
       <View style={styles.statGrid}>
         <StatCard label="纪念日" value={`${state.anniversaries.length}`} hint="支持正数日/倒数日" tone="pink" />
         <StatCard label="最近提醒" value={nearestDays === undefined ? "待新增" : `${nearestDays} 天`} hint="已预留农历结构" tone="yellow" />
@@ -358,17 +337,50 @@ const AnniversaryPanel = () => {
 
 const OutfitPanel = () => {
   const state = useWorkbenchStore();
+  const weatherReady = isWeatherConfigured(state.weather);
+  const [cityModalOpen, setCityModalOpen] = useState(false);
+  const [cityDraft, setCityDraft] = useState({ city: state.settings.city });
+
+  const saveCity = () => {
+    const city = cityDraft.city.trim();
+    if (!city) return;
+    state.updateSettings({ city });
+    state.updateWeather({ city, configured: false });
+    setCityModalOpen(false);
+  };
 
   return (
     <>
       <Card tone="pink">
-        <SectionTitle title="今日天气与穿搭建议" subtitle={`${state.weather.city} · ${state.weather.updatedAt}`} />
-        <View style={styles.summaryGrid}>
-          <Pill tone="yellow">{state.weather.weather}</Pill>
-          <Pill tone="pink">{state.weather.temperature}°C</Pill>
-          <Pill tone="sky">UV {state.weather.uvIndex}</Pill>
-        </View>
-        <Text style={styles.outfitText}>{state.weather.outfitSuggestion}</Text>
+        {!state.settings.city ? (
+          <>
+            <EmptyState title="请先选择城市" description="城市会用于穿搭模块的天气与记录，不会跳转到全局设置。" />
+            <SoftButton label="选择城市" onPress={() => { setCityDraft({ city: state.settings.city }); setCityModalOpen(true); }} variant="secondary" />
+          </>
+        ) : weatherReady ? (
+          <>
+            <SectionTitle
+              title="今日天气与穿搭建议"
+              subtitle={`${state.weather.city || state.settings.city} · ${state.weather.updatedAt}`}
+              right={<SoftButton label="修改城市" onPress={() => { setCityDraft({ city: state.settings.city }); setCityModalOpen(true); }} variant="ghost" />}
+            />
+            <View style={styles.summaryGrid}>
+              <Pill tone="yellow">{state.weather.weather}</Pill>
+              <Pill tone="pink">{state.weather.temperature}°C</Pill>
+              <Pill tone="sky">UV {state.weather.uvIndex}</Pill>
+            </View>
+            <Text style={styles.outfitText}>{state.weather.outfitSuggestion}</Text>
+          </>
+        ) : (
+          <>
+            <SectionTitle
+              title="天气服务暂未配置"
+              subtitle={`当前城市：${state.settings.city}`}
+              right={<SoftButton label="修改城市" onPress={() => { setCityDraft({ city: state.settings.city }); setCityModalOpen(true); }} variant="ghost" />}
+            />
+            <Text style={styles.outfitText}>接入真实天气接口后，会根据 {state.settings.city} 生成穿搭建议。你仍可在下方记录实际穿搭。</Text>
+          </>
+        )}
       </Card>
       <RecordSection<OutfitRecord>
         title="穿搭记录"
@@ -418,6 +430,17 @@ const OutfitPanel = () => {
         getTitle={(record) => `${record.date} · ${record.city}`}
         getSubtitle={(record) => `${record.weather} ${record.temperature}°C · UV ${record.uvIndex}`}
         getMeta={(record) => record.actualOutfit ?? record.outfitSuggestion}
+      />
+      <ModuleFormModal
+        visible={cityModalOpen}
+        title="选择城市"
+        subtitle="用于穿搭天气与记录，底层与其他模块共享城市字段"
+        fields={[{ name: "city", label: "城市", placeholder: "例如：杭州" }]}
+        values={cityDraft}
+        onChange={(values) => setCityDraft(values as typeof cityDraft)}
+        onClose={() => setCityModalOpen(false)}
+        onSubmit={saveCity}
+        submitLabel="保存城市"
       />
     </>
   );

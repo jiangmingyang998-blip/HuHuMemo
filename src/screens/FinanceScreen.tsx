@@ -3,13 +3,13 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 import { Bot, Check, CircleDollarSign, PiggyBank, Sparkles } from "lucide-react-native";
 import {
   Card,
+  EmptyState,
   MiniBarChart,
   Pill,
   ProgressBar,
   RecordSection,
   ScreenScroll,
   SectionTitle,
-  SegmentedControl,
   SoftButton,
   StatCard
 } from "@/components/ui";
@@ -19,18 +19,14 @@ import { Account, BudgetBucket, LedgerTransaction, SavingGoal, SavingGoalTransac
 import { monthKey, todayISO } from "@/utils/date";
 import { bucketUsage, money, percent, savingGoalProgress } from "@/utils/stats";
 
-const tabs = ["账本", "账户", "预算", "存钱", "AI记账"];
-
 export const FinanceScreen = () => {
   const state = useWorkbenchStore();
-  const activeTab = state.activeTabs.finance ?? tabs[0];
-  const setActiveTab = state.setActiveTab;
+  const activeTab = state.activeTabs.finance ?? "账本";
   const income = state.transactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
   const expense = state.transactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0);
 
   return (
     <ScreenScroll>
-      <SegmentedControl options={tabs} value={activeTab} onChange={(value) => setActiveTab("finance", value)} />
       <View style={styles.statGrid}>
         <StatCard label="确认收入" value={money(income)} hint="收入 / 支出 / 转账分离" tone="mint" />
         <StatCard label="确认支出" value={money(expense)} hint="账单可关联预算桶" tone="pink" />
@@ -155,13 +151,33 @@ const LedgerPanel = () => {
 
 const BudgetPanel = () => {
   const state = useWorkbenchStore();
-  const [incomeDraft, setIncomeDraft] = useState(String(state.budgetPlans[0]?.monthlyIncome ?? 15000));
+  const [incomeDraft, setIncomeDraft] = useState(
+    state.budgetPlans[0]?.monthlyIncome ? String(state.budgetPlans[0].monthlyIncome) : ""
+  );
+  const [ratiosDraft, setRatiosDraft] = useState(state.settings.budgetRatios.join("/"));
+  const [namesDraft, setNamesDraft] = useState(state.settings.budgetBucketNames.join("/"));
   const currentPlan = state.budgetPlans.find((plan) => plan.month === monthKey()) ?? state.budgetPlans[0];
+  const hasCurrentBudget = state.budgetBuckets.some((bucket) => bucket.planId === currentPlan?.id);
+
+  const createBudget = () => {
+    const monthlyIncome = Number(incomeDraft);
+    if (!monthlyIncome) return;
+    const nextRatios = ratiosDraft.split("/").map((item) => Number(item.trim()));
+    const nextNames = namesDraft.split("/").map((item) => item.trim());
+    const ratioSum = nextRatios.reduce((sum, item) => sum + item, 0);
+    if (nextRatios.length === 4 && ratioSum === 100) {
+      state.updateSettings({
+        budgetRatios: nextRatios as [number, number, number, number],
+        budgetBucketNames: nextNames as [string, string, string, string]
+      });
+    }
+    state.recalculateCurrentBudget(monthlyIncome);
+  };
 
   return (
     <>
       <Card tone="yellow">
-        <SectionTitle title="4321 预算规划" subtitle="默认 40% / 30% / 20% / 10%，名称和比例在设置中预留" />
+        <SectionTitle title="4321 预算规划" subtitle="月收入、比例和账户名称都在预算模块内完成" />
         <View style={styles.inlineForm}>
           <TextInput
             value={incomeDraft}
@@ -171,16 +187,38 @@ const BudgetPanel = () => {
             placeholderTextColor={theme.color.cocoaSoft}
             style={styles.input}
           />
-          <SoftButton label="重算本月预算" icon={<CircleDollarSign size={16} color={theme.color.cocoa} />} onPress={() => state.recalculateCurrentBudget(Number(incomeDraft))} />
+          <TextInput
+            value={ratiosDraft}
+            onChangeText={setRatiosDraft}
+            placeholder="比例 40/30/20/10"
+            placeholderTextColor={theme.color.cocoaSoft}
+            style={styles.input}
+          />
+          <TextInput
+            value={namesDraft}
+            onChangeText={setNamesDraft}
+            placeholder="账户名称，用 / 分隔"
+            placeholderTextColor={theme.color.cocoaSoft}
+            style={styles.input}
+          />
+          <SoftButton
+            label={hasCurrentBudget ? "重算本月预算" : "创建本月预算"}
+            icon={<CircleDollarSign size={16} color={theme.color.cocoa} />}
+            onPress={createBudget}
+          />
         </View>
       </Card>
 
       <View style={styles.budgetGrid}>
-        {state.budgetBuckets
-          .filter((bucket) => bucket.planId === currentPlan?.id)
-          .map((bucket) => (
-            <BudgetBucketCard key={bucket.id} bucket={bucket} />
-          ))}
+        {state.budgetBuckets.filter((bucket) => bucket.planId === currentPlan?.id).length ? (
+          state.budgetBuckets
+            .filter((bucket) => bucket.planId === currentPlan?.id)
+            .map((bucket) => <BudgetBucketCard key={bucket.id} bucket={bucket} />)
+        ) : (
+          <Card tone="mint">
+            <SectionTitle title="还没有创建本月预算" subtitle="填写月收入后，系统会按 4321 比例生成预算账户" />
+          </Card>
+        )}
       </View>
 
       <RecordSection<BudgetBucket>
@@ -246,6 +284,9 @@ const SavingPanel = () => {
 
   return (
     <>
+      {!state.savingGoals.length ? (
+        <EmptyState title="还没有存钱目标" description="在下方创建目标，存入和取出都在存钱模块内完成。" />
+      ) : (
       <View style={styles.savingGrid}>
         {state.savingGoals.map((goal) => {
           const progress = savingGoalProgress(goal);
@@ -259,6 +300,7 @@ const SavingPanel = () => {
           );
         })}
       </View>
+      )}
 
       <RecordSection<SavingGoal>
         title="存钱目标"
@@ -338,26 +380,24 @@ const SavingPanel = () => {
 
 const AILedgerPanel = () => {
   const state = useWorkbenchStore();
-  const [rawText, setRawText] = useState("今天午饭 32 元，给宠物买猫粮 180，工资到账 15000");
+  const [rawText, setRawText] = useState("");
 
   return (
     <>
       <Card tone="pink">
-        <SectionTitle title="AI 对话记账" subtitle="本地 mock 解析器，后续可替换真实 AI 接口" />
+        <SectionTitle title="AI 对话记账" subtitle="AI记账暂未配置" />
+        <Text style={styles.aiNotice}>正式 AI 接口接入前，不会自动生成待确认账单。你可以先在「记账」里手动新增。</Text>
         <View style={styles.aiInputWrap}>
           <Bot size={24} color={theme.color.roseText} />
           <TextInput
             value={rawText}
             onChangeText={setRawText}
             multiline
+            editable={false}
             placeholder="例如：今天午饭 32 元，工资到账 15000"
             placeholderTextColor={theme.color.cocoaSoft}
-            style={styles.aiInput}
+            style={[styles.aiInput, styles.aiInputDisabled]}
           />
-        </View>
-        <View style={styles.aiActions}>
-          <SoftButton label="识别账单" icon={<Sparkles size={16} color={theme.color.cocoa} />} onPress={() => state.runAIParse(rawText)} />
-          <SoftButton label="清空结果" onPress={state.clearAIResult} variant="ghost" />
         </View>
       </Card>
 
@@ -444,7 +484,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.md,
     borderWidth: 1,
     color: theme.color.cocoa,
-    fontSize: theme.text.body,
+    fontSize: 16,
     minHeight: 40,
     paddingHorizontal: 12,
     paddingVertical: 8
@@ -519,9 +559,18 @@ const styles = StyleSheet.create({
   aiInput: {
     color: theme.color.cocoa,
     flex: 1,
-    fontSize: theme.text.body,
+    fontSize: 16,
     minHeight: 80,
     textAlignVertical: "top"
+  },
+  aiInputDisabled: {
+    opacity: 0.55
+  },
+  aiNotice: {
+    color: theme.color.cocoa,
+    fontSize: theme.text.body,
+    lineHeight: 22,
+    marginBottom: theme.spacing.md
   },
   aiActions: {
     flexDirection: "row",

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { initialWorkbenchData } from "@/data/mockData";
+import { emptyWorkbenchData } from "@/data/emptyData";
+import { demoWorkbenchData } from "@/data/mockData";
 import { parseLedgerText, parsedToTransaction } from "@/services/aiLedger";
 import { jsonStorage, storageKeys } from "@/services/storage";
 import {
@@ -11,7 +12,8 @@ import {
   LedgerTransaction,
   ModuleId,
   SavingGoalTransaction,
-  WorkbenchData
+  WorkbenchData,
+  WeightRecord
 } from "@/types/models";
 import { monthKey, todayISO } from "@/utils/date";
 
@@ -56,6 +58,10 @@ interface WorkbenchState extends WorkbenchData {
   setActiveTab: (moduleId: ModuleId, tab: string) => void;
   togglePrivacy: () => void;
   updateWeightGoal: (patch: Partial<WorkbenchData["weightGoal"]>) => void;
+  addWeightRecord: (payload: { weight: number; recordDate: string; note?: string }) => void;
+  updateWeightRecord: (id: string, payload: { weight: number; recordDate: string; note?: string }) => void;
+  deleteWeightRecord: (id: string) => void;
+  saveWeightGoal: (payload: { startWeight: number; targetWeight: number; unit?: "kg" | "jin" }) => void;
   markDemoDataNoticeSeen: () => void;
   addRecord: (collection: CollectionKey, record: Record<string, unknown>) => void;
   updateRecord: (collection: CollectionKey, id: string, patch: Record<string, unknown>) => void;
@@ -141,7 +147,7 @@ export const pickWorkbenchData = (state: Partial<WorkbenchData>) =>
   }, {} as Partial<WorkbenchData>);
 
 const demoRecordIdsByCollection = workbenchDataKeys.reduce((acc, key) => {
-  const value = initialWorkbenchData[key];
+  const value = demoWorkbenchData[key];
   if (Array.isArray(value)) {
     acc[key as CollectionKey] = new Set(value.map((item) => item.id).filter(Boolean));
   }
@@ -182,10 +188,48 @@ const cleanLocalData = (state: WorkbenchState): Partial<WorkbenchData> => ({
   weather: state.weather
 });
 
+const isDemoWeightGoal = (goal: WorkbenchData["weightGoal"]) =>
+  goal.startWeight === demoWorkbenchData.weightGoal.startWeight &&
+  goal.targetWeight === demoWorkbenchData.weightGoal.targetWeight;
+
+const isDemoWeather = (weather: WorkbenchData["weather"]) =>
+  weather.city === demoWorkbenchData.weather.city &&
+  weather.weather === demoWorkbenchData.weather.weather &&
+  weather.temperature === demoWorkbenchData.weather.temperature &&
+  weather.feelsLike === demoWorkbenchData.weather.feelsLike;
+
+const migratePersistedState = (state: Partial<WorkbenchData>): Partial<WorkbenchData> => {
+  const merged = { ...emptyWorkbenchData, ...state };
+  const cleaned = cleanLocalData(merged as WorkbenchState);
+  const weightRecords = cleaned.weightRecords ?? [];
+
+  let weightGoal = cleaned.weightGoal ?? emptyWorkbenchData.weightGoal;
+  if (weightRecords.length === 0 && isDemoWeightGoal(weightGoal)) {
+    weightGoal = emptyWorkbenchData.weightGoal;
+  }
+
+  let weather = cleaned.weather ?? emptyWorkbenchData.weather;
+  if (isDemoWeather(weather)) {
+    weather = emptyWorkbenchData.weather;
+  }
+
+  return {
+    ...cleaned,
+    weightGoal,
+    weather,
+    settings: {
+      ...emptyWorkbenchData.settings,
+      ...cleaned.settings,
+      demoDataEnabled: false,
+      demoDataNoticeSeen: true
+    }
+  };
+};
+
 export const useWorkbenchStore = create<WorkbenchState>()(
   persist(
     (set, get) => ({
-      ...initialWorkbenchData,
+      ...emptyWorkbenchData,
       selectedModule: "dashboard",
       searchQuery: "",
       activeTabs: {
@@ -209,6 +253,47 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             ...patch
           }
         })),
+      addWeightRecord: (payload) =>
+        set((state) => {
+          const item = normalizeRecord("weightRecords", payload) as WeightRecord;
+          const weightRecords = [item, ...state.weightRecords];
+          let weightGoal = state.weightGoal;
+          if (weightGoal.startWeight <= 0) {
+            weightGoal = { ...weightGoal, startWeight: item.weight };
+          }
+          return { weightRecords, weightGoal };
+        }),
+      updateWeightRecord: (id, payload) =>
+        set((state) => ({
+          weightRecords: state.weightRecords.map((record) =>
+            record.id === id
+              ? {
+                  ...record,
+                  ...payload,
+                  updatedAt: now()
+                }
+              : record
+          )
+        })),
+      deleteWeightRecord: (id) =>
+        set((state) => ({
+          weightRecords: state.weightRecords.filter((record) => record.id !== id)
+        })),
+      saveWeightGoal: (payload) =>
+        set((state) => {
+          const unit = payload.unit ?? state.weightGoal.unit ?? state.settings.weightUnit ?? "kg";
+          return {
+            weightGoal: {
+              startWeight: payload.startWeight,
+              targetWeight: payload.targetWeight,
+              unit
+            },
+            settings: {
+              ...state.settings,
+              weightUnit: unit
+            }
+          };
+        }),
       markDemoDataNoticeSeen: () =>
         set((state) => ({
           settings: {
@@ -433,9 +518,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(
       restoreDemoData: () =>
         set((state) => ({
           ...state,
-          ...initialWorkbenchData,
+          ...demoWorkbenchData,
           settings: {
-            ...initialWorkbenchData.settings,
+            ...demoWorkbenchData.settings,
             demoDataEnabled: true,
             demoDataNoticeSeen: true
           }
@@ -444,6 +529,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(
     {
       name: storageKeys.workbench,
       storage: createJSONStorage(() => jsonStorage),
+      version: 1,
+      migrate: (persistedState, version) => {
+        if (version < 1) {
+          return migratePersistedState(persistedState as Partial<WorkbenchData>);
+        }
+        return persistedState as Partial<WorkbenchData>;
+      },
       partialize: (state) => pickWorkbenchData(state)
     }
   )
