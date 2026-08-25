@@ -17,3 +17,6 @@ iphone-preview.png
 *.local
 
 .vercel
+
+# Agent 工作记忆目录，不纳入项目版本
+.workbuddy/
