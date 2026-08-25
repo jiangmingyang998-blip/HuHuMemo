@@ -189,7 +189,7 @@ export const settingsNavItem: WorkbenchNavItem = {
 };
 
 export const homePageMeta: PageMeta = {
-  title: "我的工作台",
+  title: "糊糊工作台",
   subtitle: "记录属于自己的小宇宙",
   icon: Sparkles
 };
